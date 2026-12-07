@@ -1,0 +1,11 @@
+{
+  "name": "specsquad",
+  "version": "0.1.0",
+  "description": "SpecSquad CLI: OpenSpec plan and per-task Claude model routing",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "specsquad": "dist/index.js" },
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p ." },
+  "dependencies": { "@specsquad/core": "0.1.0" }
+}
