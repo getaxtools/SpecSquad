@@ -1,0 +1,140 @@
+{
+  "name": "specsquad-vscode",
+  "displayName": "SpecSquad",
+  "description": "OpenSpec plan board with per-task Claude model and effort routing",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "specsquad",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "openspec",
+    "claude",
+    "claude code",
+    "kanban",
+    "spec-driven"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:openspec"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "SpecSquad writes .specsquad/ and .claude/agents files and reads repo-controlled policy; it runs only in trusted workspaces."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "specsquad.openBoard",
+        "title": "Open Plan Board",
+        "category": "SpecSquad",
+        "icon": "$(project)"
+      },
+      {
+        "command": "specsquad.refresh",
+        "title": "Refresh",
+        "category": "SpecSquad",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "specsquad.copyNext",
+        "title": "Copy Next Task Reference",
+        "category": "SpecSquad",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "specsquad.openPolicy",
+        "title": "Open Routing Policy",
+        "category": "SpecSquad",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "specsquad.generateAgents",
+        "title": "Generate Tier Subagents",
+        "category": "SpecSquad"
+      },
+      {
+        "command": "specsquad.openTask",
+        "title": "Open Task",
+        "category": "SpecSquad"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "specsquad",
+          "title": "SpecSquad",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "specsquad": [
+        {
+          "id": "specsquad.next",
+          "name": "Next up"
+        },
+        {
+          "id": "specsquad.recent",
+          "name": "Recently finished"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "specsquad.next",
+        "contents": "No ready or in-progress tasks.\n[Open Plan Board](command:specsquad.openBoard)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "specsquad.openBoard",
+          "when": "view == specsquad.next",
+          "group": "navigation@1"
+        },
+        {
+          "command": "specsquad.copyNext",
+          "when": "view == specsquad.next",
+          "group": "navigation@2"
+        },
+        {
+          "command": "specsquad.refresh",
+          "when": "view == specsquad.next",
+          "group": "navigation@3"
+        },
+        {
+          "command": "specsquad.openPolicy",
+          "when": "view == specsquad.next",
+          "group": "navigation@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "specsquad.openTask",
+          "when": "false"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "@specsquad/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "~1.100.0",
+    "esbuild": "^0.28.2"
+  }
+}

@@ -4,11 +4,13 @@
   "type": "module",
   "workspaces": [
     "packages/core",
-    "packages/cli"
+    "packages/cli",
+    "packages/mcp",
+    "packages/vscode"
   ],
   "scripts": {
-    "build": "npm run build -w @specsquad/core && npm run build -w specsquad",
-    "typecheck": "tsc -p packages/core && tsc -p packages/cli --noEmit",
+    "build": "npm run build -w @specsquad/core && npm run build -w specsquad -w @specsquad/mcp -w specsquad-vscode",
+    "typecheck": "tsc -p packages/core && tsc -p packages/cli --noEmit && tsc -p packages/mcp --noEmit && tsc -p packages/vscode --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },

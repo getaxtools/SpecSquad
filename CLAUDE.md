@@ -6,8 +6,9 @@ SpecSquad reads an OpenSpec repo, shows the plan, and routes each task to a Clau
 
 - `packages/core` — `@specsquad/core`: OpenSpec parser, policy, routing engine, decisions store, queue, agent generator. Plain Node, no VS Code imports.
 - `packages/cli` — `specsquad` command. Thin wrapper over core.
-- `packages/mcp` — MCP server (Phase 2).
-- `packages/vscode` — extension + webview (Phase 2).
+- `packages/mcp` — `specsquad-mcp` stdio MCP server (tools in `packages/mcp/README.md`).
+- `packages/vscode` — VS Code extension. `src/model.ts` and `src/messages.ts` are vscode-free and unit-tested; `src/extension.ts`, `board.ts`, `trees.ts` are the host glue; `webview/board.ts` is the board UI (DOM + `textContent` only, strict CSP). Run it with F5 ("Run SpecSquad extension (sample repo)").
+- `ProjectStore` (core) keeps a project loaded and re-reads only touched change folders; long-lived hosts use it.
 
 ## Commands
 

@@ -32,7 +32,7 @@ Everything is read-only against OpenSpec files. SpecSquad writes only `.specsqua
 | Markdown | Line-based parser for `tasks.md`; `remark` only if needed | tasks.md is a simple checkbox list; a full AST is overkill |
 | Watcher | `vscode.workspace.createFileSystemWatcher` in the extension, `chokidar` in CLI watch mode | Native in each host |
 | MCP | `@modelcontextprotocol/sdk`, stdio transport | Standard for Claude Code |
-| Webview UI | Preact + plain CSS using VS Code theme variables | Small bundle, looks native in light/dark/high-contrast |
+| Webview UI | Plain TypeScript + DOM (`textContent` only) + CSS using VS Code theme variables | No framework dependency (~6 KB bundle), no innerHTML, looks native in light/dark/high-contrast |
 
 ---
 
