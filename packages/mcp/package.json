@@ -1,0 +1,16 @@
+{
+  "name": "@specsquad/mcp",
+  "version": "0.1.0",
+  "description": "SpecSquad MCP server: exposes the OpenSpec plan and per-task routing to Claude Code",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "specsquad-mcp": "dist/index.js" },
+  "main": "dist/server.js",
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p ." },
+  "dependencies": {
+    "@specsquad/core": "0.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
