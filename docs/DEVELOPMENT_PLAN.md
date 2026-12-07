@@ -1,0 +1,221 @@
+# SpecSquad — Development Plan
+
+Source spec: [SpecSquad: VS Code Extension Product Spec](https://claude.ai/artifact/PQ4cytGGuaGJKeMCJL57cK) (2026-12-06).
+This plan turns that spec into buildable work. It follows the spec's four phases and three gates and adds a Phase 0 for setup.
+
+---
+
+## 1. What we are building (one paragraph)
+
+A local-only toolchain with one shared core:
+
+- **`@specsquad/core`** — plain Node/TypeScript library. Parses `openspec/changes/**`, loads `.specsquad/routing.yaml`, assigns each task a tier (override → first matching rule → default), and reads/writes `.specsquad/decisions.jsonl`.
+- **`specsquad` CLI** — `next`, `list`, `explain`, `gen-agents`, `dry-run`, `override`, `record`. Works without VS Code.
+- **MCP server** — same operations, exposed to Claude Code as tools.
+- **VS Code extension** — the plan board (webview), next-up queue, recently finished feed, tier overrides.
+- **Generated Claude Code subagents** — `.claude/agents/specsquad-<tier>.md`, one per tier, `model` + `effort` set in frontmatter.
+
+Everything is read-only against OpenSpec files. SpecSquad writes only `.specsquad/**` and `.claude/agents/specsquad-*.md`.
+
+---
+
+## 2. Tech choices
+
+| Area | Choice | Why |
+|---|---|---|
+| Language | TypeScript (strict), Node 20+ | Same code runs in CLI, MCP server and the VS Code extension host |
+| Repo | npm workspaces monorepo | Four packages share one core; no extra tooling to install |
+| Build | `tsup` for packages, `esbuild` for extension + webview | Fast, single-file bundles that `vsce` packages cleanly |
+| Tests | `vitest` + fixture repos; `@vscode/test-electron` for a few extension smoke tests | Parser and engine are where bugs will live; test them hard |
+| YAML / schema | `yaml` + `zod` | Clear error messages with line numbers for a bad policy file |
+| Globs | `picomatch` | `paths_any` rules |
+| Markdown | Line-based parser for `tasks.md`; `remark` only if needed | tasks.md is a simple checkbox list; a full AST is overkill |
+| Watcher | `vscode.workspace.createFileSystemWatcher` in the extension, `chokidar` in CLI watch mode | Native in each host |
+| MCP | `@modelcontextprotocol/sdk`, stdio transport | Standard for Claude Code |
+| Webview UI | Preact + plain CSS using VS Code theme variables | Small bundle, looks native in light/dark/high-contrast |
+
+---
+
+## 3. Repository layout
+
+```
+auto-pilot/
+  package.json                # workspaces
+  packages/
+    core/                     # @specsquad/core
+      src/
+        openspec/             # parser: changes, tasks.md, design.md, spec deltas, archive
+        policy/               # routing.yaml schema, loader, validator
+        engine/               # signal extraction, rule matching, tier resolution, explain
+        decisions/            # decisions.jsonl read/append, current-state fold
+        queue/                # status derivation + next-up ranking
+        agents/               # subagent file generator
+      test/fixtures/          # small OpenSpec repos covering edge cases
+    cli/                      # `specsquad` bin
+    mcp/                      # `specsquad-mcp` stdio server
+    vscode/                   # extension + webview
+      src/extension.ts
+      webview/
+  docs/
+    DEVELOPMENT_PLAN.md
+    policy-reference.md       # written in Phase 1
+  openspec/                   # dogfood: SpecSquad's own work is planned as OpenSpec changes
+```
+
+---
+
+## 4. Core data model
+
+```ts
+type Change = {
+  id: string;                    // folder name
+  archived: boolean; archivedAt?: string;
+  proposal?: string; design?: string;
+  deltas: { capability: string; kind: 'added' | 'modified' | 'removed' | 'renamed'; count: number }[];
+  tags: string[];                // from proposal front matter or a `Tags:` line (to be decided, see §9)
+  tasks: Task[];
+  status: 'proposed' | 'ready' | 'in_progress' | 'review' | 'done' | 'archived';
+};
+
+type Task = {
+  key: string;                   // stable id, see "task identity" below
+  changeId: string;
+  number: string;                // "2.3"
+  section: string;               // "## 2. Backend"
+  text: string;
+  done: boolean;
+  paths: string[];               // paths named in the task or its change's design.md
+};
+
+type Routing = {
+  taskKey: string;
+  tier: string; model: string; effort: string;
+  source: 'override' | 'rule' | 'default';
+  ruleIndex?: number;
+  reason: string;                // "rule #1 (critical): text matched 'auth'"
+};
+```
+
+**Task identity.** Task numbers shift when people edit `tasks.md`, so an override keyed on `"2.3"` can land on the wrong task. Key = `changeId` + normalised task text hash, with the number kept as a fallback hint. When a keyed task disappears, its override is reported as orphaned rather than silently moved.
+
+**Status derivation** (the spec names six columns but not the rules; proposed defaults):
+
+| Column | Rule |
+|---|---|
+| Proposed | Change has no `tasks.md`, or it has no tasks |
+| Ready | Has tasks, none ticked |
+| In progress | Some tasks ticked |
+| Review | All ticked, and the policy requires review for a tier used in the change, and no review record yet |
+| Done | All ticked and reviewed (or no review needed), not yet archived |
+| Archived | Folder is under `openspec/changes/archive/` |
+
+**Next-up ranking** (default, shown with a reason on each row): in-progress changes before ready ones → older change first (folder mtime / git first-commit date) → first unticked task in file order. `limits.max_parallel` caps how many changes can be "in progress" at the head of the queue.
+
+**Decisions file.** `.specsquad/decisions.jsonl`, append-only, one JSON object per line: `{ts, by, kind: 'override'|'run'|'review'|'clear', taskKey, tier, source, rule, reason}`. Append-only JSONL merges cleanly in git; current state is "last record per task wins". Automatic rule matches are **not** written on every scan (that would churn git); they are recorded only when the orchestrator actually runs a task (`specsquad record`), which also gives the "share routed below Opus per week" metric.
+
+---
+
+## 5. Phases
+
+Each phase ends in a gate from the spec. Work inside a phase is listed in build order.
+
+### Phase 0 — Setup (≈2–3 days)
+
+- [ ] `git init`, workspaces, TS config, lint/format, vitest, CI (GitHub Actions: build + test on Windows and Linux).
+- [ ] `openspec init` in this repo; write Phase 1 as OpenSpec changes so SpecSquad plans its own build (dogfood from day one).
+- [ ] Build fixture repos: minimal change, multi-section tasks, archived changes, spec deltas of each kind, malformed tasks.md, Windows line endings.
+- [ ] Spike: confirm exact OpenSpec on-disk format and which commands give JSON (`openspec list`, `openspec show --json`, `openspec validate`). Decide parse-files vs shell-out per field.
+- [ ] Spike: confirm Claude Code subagent frontmatter — `model` aliases, `effort` values and which models accept which effort levels. Record the findings in `docs/policy-reference.md`.
+
+### Phase 1 — Dogfood: core, policy, subagents, CLI (≈2 weeks)
+
+- [ ] **Parser** — changes, tasks.md checkboxes, design.md path extraction, spec delta kinds, archive. Fixture-tested.
+- [ ] **Policy loader** — zod schema for the spec's example (`version`, `default`, `tiers`, `rules[].when.{text_any, paths_any, delta_any, tag_any, size}`, `review`, `limits`). Errors point at the YAML line.
+- [ ] **Routing engine** — signal extraction, rule matching (first match wins), override → rule → default, human-readable `reason`.
+- [ ] **Decisions store** — append, fold to current state, orphan detection.
+- [ ] **Subagent generator** — `specsquad gen-agents` writes `.claude/agents/specsquad-{tier}.md` (+ reviewer). Body tells the agent: implement exactly one task, tick its checkbox, keep OpenSpec files valid. Files carry a "generated — do not edit" header; regenerated when the policy changes.
+- [ ] **CLI** — `list`, `next --json`, `explain <task>`, `gen-agents`, `record <task> --tier`, `watch`.
+- [ ] **Orchestrator glue** — a short snippet for the existing orchestration skill: call `specsquad next --json`, dispatch to `subagent_type: specsquad-<tier>`, then `specsquad record`.
+- [ ] **Run it** on one real long-running OpenSpec project for 1–2 weeks with a hand-tuned policy. Capture baseline: tasks per tier, rework, cost per task where available.
+
+**Gate 1 — routing saves cost without rework.** Most tasks routed below Opus; rework rate on light tasks no worse than the pre-SpecSquad baseline.
+
+### Phase 2 — Private beta: board, queue, MCP (≈3 weeks)
+
+- [ ] **Extension shell** — activates when `openspec/` exists; status bar item ("3 in progress · next: 2.3 heavy"); commands palette entries.
+- [ ] **Plan board webview** — six columns, one card per change, progress bar from checkboxes, tier chips.
+- [ ] **Task drill-down** — expand card → tasks with status, tier, model, effort, reason; one click opens proposal / design / delta files.
+- [ ] **Next-up queue** and **Recently finished** (tree views in the side bar, reusing core).
+- [ ] **Live updates** — file watcher → re-parse only the touched change → post diff to webview. Debounced; must stay smooth with 100+ changes.
+- [ ] **MCP server** — tools: `list_changes`, `get_change`, `next_task`, `explain_task`, `record_run`. Install docs for `claude mcp add`.
+- [ ] Recruit 5–10 beta users from the target segments; opt-in anonymous "board opened" count.
+
+**Gate 2 — beta users open the board daily.**
+
+### Phase 3 — Public version 1 (≈3 weeks)
+
+- [ ] **Overrides from the board** — tier dropdown on a task → appends an `override` record; "clear override" too. Shows who/when.
+- [ ] **Dry-run re-scoring** — edit `routing.yaml` → panel shows every open task whose tier would change, before save. Same as `specsquad dry-run` in CLI.
+- [ ] **Policy editing UX** — schema-backed validation and hover docs for `routing.yaml` (JSON Schema registered for the YAML extension).
+- [ ] **Cost per task report** — read Claude Code session transcripts for subagent runs, join on task key, show cost by tier. (Needs a spike: where usage per subagent run is recorded and how reliably it can be tied to a task.)
+- [ ] Docs, README with GIFs, sample policy, marketplace listing (`vsce publish`), Open VSX.
+
+**Gate 3 — override rate low and stable.**
+
+### Phase 4 — Later (not planned in detail)
+
+OpenSpec stores (plans in a separate repo), paid team tier, running agents from the board, other spec formats.
+
+---
+
+## 6. Testing strategy
+
+- **Core: most of the tests.** Golden-file tests per fixture repo: parsed model, statuses, queue order, routing + reason. Property test: editing task text order never moves an override to a different task.
+- **Policy:** every schema error has a test with the expected message.
+- **CLI/MCP:** snapshot JSON output; MCP tested with the SDK's in-memory client.
+- **Extension:** a handful of `@vscode/test-electron` smoke tests (activate, board renders, override writes a record). UI logic stays in core so it doesn't need the editor to test.
+- **Safety check in CI:** after any SpecSquad command, `openspec validate` on the fixture repo still passes and no file outside `.specsquad/` and `.claude/agents/specsquad-*` changed.
+
+---
+
+### Development agents
+
+Project subagents in `.claude/agents/` check each feature as it is built (workflow in `CLAUDE.md`):
+
+- **`qa-tester`** (Sonnet, high) — writes and runs tests for each new feature; reports bugs; never edits source.
+- **`code-optimizer`** (Sonnet, medium) — behaviour-preserving simplification and performance work on changed files; tests must stay green.
+- **`security-reviewer`** (Opus, high) — read-only review before each commit: write confinement, agent-file injection, parsing, child processes, MCP/webview.
+
+---
+
+## 7. Risks to tackle early
+
+| Risk (from spec) | What we do in the build |
+|---|---|
+| Format drift in OpenSpec | All OpenSpec parsing in `core/openspec/`; prefer the OpenSpec CLI's JSON where it exists; fixtures pinned per OpenSpec version |
+| Effort levels differ by model | Policy validator warns when a tier pairs a model with an effort it doesn't accept |
+| Overrides drifting to the wrong task | Text-hash task keys + orphan report (§4) |
+| Cheap tiers hurt quality | `review.after_tiers` generates a reviewer agent; `record` logs review outcome for the rework metric |
+| Platform overlap | Keep the policy format portable and documented; value is the plan + routing view |
+
+---
+
+## 8. Proposed defaults for the spec's open questions
+
+These unblock the build; each can be revisited at a gate.
+
+| Open question | Default for v1 | Reason |
+|---|---|---|
+| Tier tags only in `.specsquad`, or also in tasks.md? | Only `.specsquad`, but **read** an optional `[tier:heavy]` tag in task text as a rule signal | Keeps OpenSpec files untouched (principle 5) while letting spec authors hint |
+| Extension calls the orchestrator, or only answers it? | Only answers (CLI + MCP) | Matches "read-only first" and "running agents" being out of scope |
+| Open source / paid / open core | Core, CLI, MCP and extension open source (MIT); decide team tier at Phase 4 | Crowded viewer space; adoption matters more than early revenue |
+| OpenSpec stores in v1? | Later (Phase 4) | Already listed there in the roadmap |
+| Product name | **Decided: SpecSquad.** Packages under `@specsquad/*`, CLI `specsquad`, repo folder `.specsquad/` | — |
+
+---
+
+## 9. Decisions needed before Phase 1 starts
+
+1. **Dogfood repo** — which existing OpenSpec project runs SpecSquad in Phase 1?
+2. **Where change tags live** — proposal front matter vs a `Tags:` line in `proposal.md` (affects `tag_any` rules).
+3. **Publisher** — VS Code Marketplace publisher ID and npm scope.
