@@ -84,15 +84,16 @@ describe('toBoardModel edge cases', () => {
   it('task refs without a number fall back to the key, and are known refs', async () => {
     await w('openspec/changes/loose/proposal.md', '# l\n');
     await w('openspec/changes/loose/tasks.md', '- [ ] Fix typo in the readme\n- [ ] 2.1 Numbered one\n');
-    const m = toBoardModel(await loadProject(dir));
+    const p = await loadProject(dir);
+    const m = toBoardModel(p);
     const card = col(m, 'ready').cards[0]!;
     const [a, b] = card.tasks;
     expect(a!.number).toBe('');
     expect(a!.ref).toBe(a!.key);
     expect(a!.ref).toMatch(/^loose:/);
     expect(b!.ref).toBe('loose#2.1');
-    expect(isKnownRef(m, a!.ref)).toBe(true);
-    expect(isKnownRef(m, 'loose#2.1')).toBe(true);
+    expect(isKnownRef(p, a!.ref)).toBe(true);
+    expect(isKnownRef(p, 'loose#2.1')).toBe(true);
     expect(m.next!.ref).toBe(a!.key);
     expect(taskRef('c', '', 'k')).toBe('k');
     expect(taskRef('c', '1.2', 'k')).toBe('c#1.2');
@@ -216,12 +217,12 @@ describe('resolveOpenTarget / isKnownRef hardening', () => {
   });
 
   it('isKnownRef rejects prototype names, near matches and non-strings', async () => {
-    const m = await board();
+    const p = await loadProject(FIXTURE);
     for (const r of ['constructor', '__proto__', 'add-auth#1.2 ', 'ADD-AUTH#1.2', 'add-auth#1', 'add-auth#', '', 'add-auth#1.2\n']) {
-      expect(isKnownRef(m, r), JSON.stringify(r)).toBe(false);
+      expect(isKnownRef(p, r), JSON.stringify(r)).toBe(false);
     }
-    expect(isKnownRef(m, 'add-auth#1.2')).toBe(true);
-    expect(isKnownRef(m, 'add-auth#1.1')).toBe(true); // done tasks are still copyable
-    expect(isKnownRef(toBoardModel(undefined), 'add-auth#1.2')).toBe(false);
+    expect(isKnownRef(p, 'add-auth#1.2')).toBe(true);
+    expect(isKnownRef(p, 'add-auth#1.1')).toBe(true); // done tasks are still copyable
+    expect(isKnownRef(undefined, 'add-auth#1.2')).toBe(false);
   });
 });

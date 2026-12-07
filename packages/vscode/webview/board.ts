@@ -65,10 +65,38 @@ function renderTask(card: CardModel, t: TaskModel, tiers: string[]): HTMLElement
   num.title = 'Open in tasks.md';
   num.addEventListener('click', () => vscode.postMessage({ type: 'open', dir: card.dir, file: 'tasks', line: t.line }));
   li.append(num, el('span', 'text', t.text));
-  const chip = el('span', tierClass(t.tier, tiers), t.tier);
-  chip.title = `${t.model}, effort ${t.effort}\n${t.source}: ${t.reason}`;
-  li.append(chip);
-  if (t.source === 'override' || t.source === 'hint') li.append(el('span', 'source', t.source));
+  const why = `${t.model}, effort ${t.effort}\n${t.source}: ${t.reason}`;
+  if (t.done || card.status === 'archived') {
+    const chip = el('span', tierClass(t.tier, tiers), t.tier);
+    chip.title = why;
+    li.append(chip);
+  } else {
+    // Tier override: pick a tier, or go back to what the policy decides.
+    const select = el('select', tierClass(t.tier, tiers));
+    select.title = why;
+    select.setAttribute('aria-label', `Tier for ${t.ref}`);
+    for (const tier of tiers) {
+      const opt = el('option', undefined, tier);
+      opt.value = tier;
+      opt.selected = tier === t.tier;
+      select.append(opt);
+    }
+    if (t.source === 'override') {
+      const opt = el('option', undefined, '↺ use policy');
+      opt.value = '';
+      select.append(opt);
+    }
+    select.addEventListener('change', () => {
+      select.disabled = true;
+      vscode.postMessage({ type: 'override', key: t.key, tier: select.value || null });
+    });
+    li.append(select);
+  }
+  if (t.source === 'override' || t.source === 'hint') {
+    const src = el('span', 'source', t.source);
+    if (t.overriddenBy) src.title = `by ${t.overriddenBy}${t.overriddenAt ? ` at ${t.overriddenAt}` : ''}`;
+    li.append(src);
+  }
   return li;
 }
 
@@ -83,6 +111,7 @@ function renderCard(card: CardModel, tiers: string[]): HTMLElement {
     if (expanded.has(card.dir)) expanded.delete(card.dir);
     else expanded.add(card.dir);
     vscode.setState({ expanded: [...expanded] } satisfies State);
+    vscode.postMessage({ type: 'expand', dirs: [...expanded] });
     render();
   });
   box.append(head);
@@ -119,7 +148,8 @@ function renderCard(card: CardModel, tiers: string[]): HTMLElement {
       }
       list.append(renderTask(card, t, tiers));
     }
-    if (!card.tasks.length) box.append(el('div', 'empty', 'No tasks yet.'));
+    if (!card.tasksLoaded && card.total) box.append(el('div', 'empty', 'Loading tasks…'));
+    else if (!card.tasks.length) box.append(el('div', 'empty', 'No tasks yet.'));
   }
   return box;
 }
@@ -149,4 +179,5 @@ window.addEventListener('message', (e: MessageEvent) => {
   }
 });
 
+vscode.postMessage({ type: 'expand', dirs: [...expanded] });
 vscode.postMessage({ type: 'ready' });

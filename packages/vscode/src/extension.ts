@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
-import { ProjectStore, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, POLICY_PATH, PolicyError } from '@specsquad/core';
+import os from 'node:os';
+import { ProjectStore, appendDecision, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
 import { toBoardModel, type BoardModel } from './model.js';
 import { BoardPanel } from './board.js';
 import { NextUpProvider, RecentProvider } from './trees.js';
+import { registerPolicyEditor, showUsageReport } from './policyEditor.js';
 
 const DEBOUNCE_MS = 250;
 
@@ -34,10 +36,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   status.show();
 
   const publish = () => {
-    model = toBoardModel(store.project, store.error);
+    model = toBoardModel(store.project, store.error, { expanded: new Set() });
     nextUp.update(store.project);
     recent.update(store.project);
-    BoardPanel.current?.update(model);
+    BoardPanel.current?.update();
     renderStatus(status, model, store.error);
     if (store.error) output.appendLine(`[${new Date().toLocaleTimeString()}] ${store.error.message}`);
   };
@@ -81,7 +83,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: () => clearTimeout(timer) },
     vscode.window.registerTreeDataProvider('specsquad.next', nextUp),
     vscode.window.registerTreeDataProvider('specsquad.recent', recent),
-    vscode.commands.registerCommand('specsquad.openBoard', () => BoardPanel.show(context.extensionUri, root, () => model, fullReload)),
+    vscode.commands.registerCommand('specsquad.openBoard', () =>
+      BoardPanel.show(context.extensionUri, {
+        root,
+        project: () => store.project,
+        error: () => store.error,
+        refresh: fullReload,
+        setOverride: async (taskKey, changeId, tier) => {
+          try {
+            const by = userName();
+            await appendDecision(root, tier ? { by, kind: 'override', taskKey, changeId, tier } : { by, kind: 'clear', taskKey, changeId });
+            await store.applyChanges([DECISIONS_PATH]);
+          } catch (e) {
+            await reportError('could not save the override', e as Error);
+          }
+          publish();
+        },
+      }),
+    ),
+    vscode.commands.registerCommand('specsquad.showReport', () => showUsageReport(root, store, reportError)),
+    registerPolicyEditor(root, store, output),
     vscode.commands.registerCommand('specsquad.refresh', fullReload),
     vscode.commands.registerCommand('specsquad.copyNext', async () => {
       if (!model.next) return vscode.window.showInformationMessage('SpecSquad: nothing ready to run.');
@@ -129,6 +150,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export function deactivate(): void {}
+
+function userName(): string {
+  const configured = vscode.workspace.getConfiguration('specsquad').get<string>('userName');
+  let name = configured?.trim();
+  if (!name) {
+    try {
+      name = os.userInfo().username;
+    } catch {
+      name = 'unknown';
+    }
+  }
+  return name.replace(/[\x00-\x1f\x7f-\x9f‪-‮⁦-⁩]/g, '').slice(0, 100) || 'unknown';
+}
 
 async function findOpenSpecFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   for (const f of vscode.workspace.workspaceFolders ?? []) {

@@ -20,6 +20,8 @@ const recordSchema = z.strictObject({
   reason: z.string().max(500).optional(),
   outcome: z.enum(['pass', 'fail']).optional(),
   note: z.string().max(500).optional(),
+  /** Set on run records; the orchestrator puts "specsquad-run:<runId>" in the subagent prompt. */
+  runId: z.string().regex(/^[a-z0-9]{8,32}$/).optional(),
 });
 
 export type DecisionRecord = z.infer<typeof recordSchema>;

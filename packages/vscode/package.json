@@ -66,6 +66,17 @@
         "command": "specsquad.openTask",
         "title": "Open Task",
         "category": "SpecSquad"
+      },
+      {
+        "command": "specsquad.showReport",
+        "title": "Show Cost Report",
+        "category": "SpecSquad",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "specsquad.showDryRun",
+        "title": "Preview Policy Changes",
+        "category": "SpecSquad"
       }
     ],
     "viewsContainers": {
@@ -116,6 +127,11 @@
           "command": "specsquad.openPolicy",
           "when": "view == specsquad.next",
           "group": "navigation@4"
+        },
+        {
+          "command": "specsquad.showReport",
+          "when": "view == specsquad.recent",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [
@@ -124,17 +140,36 @@
           "when": "false"
         }
       ]
+    },
+    "configuration": {
+      "title": "SpecSquad",
+      "properties": {
+        "specsquad.userName": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: your OS user name."
+        },
+        "specsquad.transcriptsDir": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Claude Code project folder to read for the cost report. Empty: found from the workspace path under `~/.claude/projects`."
+        }
+      }
     }
   },
   "scripts": {
     "build": "node esbuild.mjs",
-    "package": "node esbuild.mjs --production && vsce package --no-dependencies"
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies --allow-missing-repository --out specsquad.vsix"
   },
   "dependencies": {
     "@specsquad/core": "0.1.0"
   },
   "devDependencies": {
     "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2"
-  }
+  },
+  "icon": "media/icon.png"
 }

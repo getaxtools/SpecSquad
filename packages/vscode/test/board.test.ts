@@ -54,14 +54,15 @@ describe('webview messages', () => {
   });
 
   it('resolves files only from the board model', async () => {
-    const m = toBoardModel(await loadProject(FIXTURE));
+    const p = await loadProject(FIXTURE);
+    const m = toBoardModel(p);
     const dir = 'openspec/changes/add-auth';
     expect(resolveOpenTarget(m, { type: 'open', dir, file: 'design' })).toBe(`${dir}/design.md`);
     expect(resolveOpenTarget(m, { type: 'open', dir, file: 'spec', capability: 'auth' })).toBe(`${dir}/specs/auth/spec.md`);
     expect(resolveOpenTarget(m, { type: 'open', dir, file: 'spec', capability: '../../..' })).toBeUndefined();
     expect(resolveOpenTarget(m, { type: 'open', dir: '../../etc', file: 'tasks' })).toBeUndefined();
     expect(resolveOpenTarget(m, { type: 'open', dir: 'openspec/changes/idea-only', file: 'design' })).toBeUndefined();
-    expect(isKnownRef(m, 'add-auth#1.2')).toBe(true);
-    expect(isKnownRef(m, 'rm -rf /')).toBe(false);
+    expect(isKnownRef(p, 'add-auth#1.2')).toBe(true);
+    expect(isKnownRef(p, 'rm -rf /')).toBe(false);
   });
 });

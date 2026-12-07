@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { appendDecision, findTask, loadProject, taskSummary, type Project } from '@specsquad/core';
+import { appendDecision, findTask, loadProject, newRunId, RUN_MARKER_PREFIX, taskSummary, type Project } from '@specsquad/core';
 
 export const SERVER_NAME = 'specsquad';
 export const SERVER_VERSION = '0.1.0';
@@ -105,7 +105,9 @@ export function createServer(root: string, opts: { by?: string } = {}): McpServe
     'record_run',
     {
       title: 'Record a task run',
-      description: 'Log that a task was dispatched on its routed tier. Call once per dispatch; used for cost and routing metrics.',
+      description:
+        'Log that a task is being dispatched on its routed tier. Call once per dispatch, before dispatching. ' +
+        'Put the returned "marker" line verbatim in the subagent prompt so the cost report can link the run to the task.',
       inputSchema: { task: taskRef },
     },
     ({ task }) =>
@@ -113,8 +115,9 @@ export function createServer(root: string, opts: { by?: string } = {}): McpServe
         const t = findTask(p, task);
         if (!t) return fail(`no single task matches "${task}"`);
         const r = t.routing;
-        const rec = await appendDecision(p.root, { by, kind: 'run', taskKey: t.key, changeId: t.changeId, tier: r.tier, model: r.model, effort: r.effort, source: r.source, reason: r.reason });
-        return ok(rec);
+        const runId = newRunId();
+        const rec = await appendDecision(p.root, { by, kind: 'run', taskKey: t.key, changeId: t.changeId, tier: r.tier, model: r.model, effort: r.effort, source: r.source, reason: r.reason, runId });
+        return ok({ ...rec, marker: `${RUN_MARKER_PREFIX}${runId}` });
       }),
   );
 

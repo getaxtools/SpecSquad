@@ -160,6 +160,11 @@ export function buildProject({ repo, policyResult, decisions }: ProjectInputs): 
   };
 }
 
+/** Display/lookup reference for a task: "change-id#1.2" when numbered, else its key. */
+export function taskRef(changeId: string, number: string, key: string): string {
+  return number ? `${changeId}#${number}` : key;
+}
+
 /** Find a task by full key, unique key prefix, or "change-id#1.2". */
 export function findTask(project: Project, ref: string): TaskView | undefined {
   const hash = ref.lastIndexOf('#');

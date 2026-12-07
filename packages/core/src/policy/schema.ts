@@ -8,7 +8,10 @@ export const DELTA_KINDS = ['added', 'modified', 'removed', 'renamed'] as const;
 export const TIER_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const MODEL_ID = /^claude-[a-z0-9][a-z0-9.-]{1,60}$/;
 
-const tierName = z.string().regex(TIER_NAME, 'tier names are lowercase letters, digits and dashes (max 32)');
+const tierName = z
+  .string()
+  .regex(TIER_NAME, 'tier names are lowercase letters, digits and dashes (max 32)')
+  .refine((n) => !(n in Object.prototype), 'this tier name is reserved');
 const shortStr = z.string().min(1).max(200);
 
 /**
@@ -87,6 +90,19 @@ export const policySchema = z
       })
       .optional(),
     limits: z.strictObject({ max_parallel: z.number().int().min(1).max(50) }).optional(),
+    // Optional USD per million tokens, keyed by model alias (haiku, sonnet, opus, fable) or full id.
+    // SpecSquad ships no prices: fill in your own so `specsquad report` can show cost.
+    prices: z
+      .record(
+        z.string().regex(/^[a-z0-9][a-z0-9.-]{0,60}$/, 'price keys are model aliases or ids'),
+        z.strictObject({
+          input: z.number().min(0).max(10_000),
+          output: z.number().min(0).max(10_000),
+          cache_write: z.number().min(0).max(10_000).optional(),
+          cache_read: z.number().min(0).max(10_000).optional(),
+        }),
+      )
+      .optional(),
   })
   .superRefine((p, ctx) => {
     const known = new Set(Object.keys(p.tiers));

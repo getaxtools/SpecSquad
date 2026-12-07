@@ -2,13 +2,18 @@
  * Messages from the webview are untrusted. Validate shape, then resolve every
  * file to open from the board model, never from a path the webview sent.
  */
+import { findTask, taskRef, type Project } from '@specsquad/core';
 import type { BoardModel, FileKind } from './model.js';
 
 export type WebviewMessage =
   | { type: 'ready' }
   | { type: 'refresh' }
   | { type: 'open'; dir: string; file: FileKind; capability?: string; line?: number }
-  | { type: 'copy'; ref: string };
+  | { type: 'copy'; ref: string }
+  | { type: 'expand'; dirs: string[] }
+  | { type: 'override'; key: string; tier: string | null };
+
+export const MAX_EXPANDED = 500;
 
 const FILE_KINDS: readonly FileKind[] = ['proposal', 'design', 'tasks', 'spec'];
 const isStr = (v: unknown, max = 300): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -35,6 +40,13 @@ export function parseMessage(raw: unknown): WebviewMessage | undefined {
     }
     case 'copy':
       return isStr(m.ref, 250) ? { type: 'copy', ref: m.ref } : undefined;
+    case 'expand':
+      if (!Array.isArray(m.dirs) || m.dirs.length > MAX_EXPANDED || !m.dirs.every((d) => isStr(d))) return undefined;
+      return { type: 'expand', dirs: [...new Set(m.dirs as string[])] };
+    case 'override':
+      if (!isStr(m.key, 250)) return undefined;
+      if (m.tier !== null && !(isStr(m.tier, 32) && /^[a-z][a-z0-9-]{0,31}$/.test(m.tier))) return undefined;
+      return { type: 'override', key: m.key, tier: m.tier };
     default:
       return undefined;
   }
@@ -62,7 +74,21 @@ export function resolveOpenTarget(model: BoardModel, msg: Extract<WebviewMessage
   }
 }
 
-/** A copy request is honoured only for refs on the board. */
-export function isKnownRef(model: BoardModel, ref: string): boolean {
-  return model.columns.some((c) => c.cards.some((card) => card.tasks.some((t) => t.ref === ref)));
+/** A copy request is honoured only for exact refs of tasks in the project (not prefixes). */
+export function isKnownRef(project: Project | undefined, ref: string): boolean {
+  if (!project) return false;
+  return project.changes.some((c) => c.tasks.some((t) => taskRef(c.id, t.number, t.key) === ref));
+}
+
+/**
+ * Validate an override request against the project: the task must exist (exact key, active change)
+ * and the tier must be one of the policy's own tiers. Returns the task, or a reason it was refused.
+ */
+export function checkOverride(project: Project | undefined, msg: Extract<WebviewMessage, { type: 'override' }>): { ok: true; changeId: string; from: string } | { ok: false; reason: string } {
+  if (!project) return { ok: false, reason: 'project not loaded' };
+  const t = findTask(project, msg.key);
+  if (!t || t.key !== msg.key) return { ok: false, reason: 'unknown task' };
+  if (project.changes.some((c) => c.archived && c.tasks.includes(t))) return { ok: false, reason: 'task is archived' };
+  if (msg.tier !== null && !Object.hasOwn(project.policy.tiers, msg.tier)) return { ok: false, reason: 'unknown tier' };
+  return { ok: true, changeId: t.changeId, from: t.routing.tier };
 }

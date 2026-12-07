@@ -16,6 +16,15 @@ import {
   taskSummary,
   type Project,
   type TaskView,
+  dryRun,
+  newRunId,
+  RUN_MARKER_PREFIX,
+  parsePolicy,
+  findTranscriptsDir,
+  scanSubagentRuns,
+  buildUsageReport,
+  formatDryRun,
+  formatUsageReport,
 } from '@specsquad/core';
 
 const HELP = `specsquad — OpenSpec plan + per-task Claude model routing
@@ -33,6 +42,9 @@ Commands:
   clear <task>             Remove a task's override
   record <task>            Log that the orchestrator ran a task (for metrics)
   review <change> pass|fail  Log a review result for a change
+  dry-run <policy.yaml>    Show which open tasks change tier under a candidate policy
+  report                   Tokens (and cost, if prices are set) per tier and task,
+                           from Claude Code's local subagent transcripts
 
 <task> is a task key, a unique key prefix, or <change-id>#<number> (e.g. add-auth#1.2).
 
@@ -43,10 +55,11 @@ Options:
   --by <name>     Who made the decision (default: $USER)
   --dry-run       gen-agents: show what would change
   --force         init: overwrite an existing policy
+  --transcripts <dir>  report: Claude Code project folder (default: found from --cwd)
   -h, --help
 `;
 
-type Opts = { cwd: string; json: boolean; all: boolean; by: string; dryRun: boolean; force: boolean };
+type Opts = { cwd: string; json: boolean; all: boolean; by: string; dryRun: boolean; force: boolean; transcripts?: string };
 
 class UsageError extends Error {}
 
@@ -166,8 +179,31 @@ async function run(cmd: string | undefined, args: string[], opts: Opts): Promise
       const p = await loadProject(root);
       const t = requireTask(p, args[0]);
       const r = t.routing;
-      const rec = await appendDecision(root, { by: opts.by, kind: 'run', taskKey: t.key, changeId: t.changeId, tier: r.tier, model: r.model, effort: r.effort, source: r.source, reason: r.reason });
-      out(opts, rec, () => `recorded run of ${t.changeId}#${t.number} on ${r.tier}`);
+      const runId = newRunId();
+      const rec = await appendDecision(root, { by: opts.by, kind: 'run', taskKey: t.key, changeId: t.changeId, tier: r.tier, model: r.model, effort: r.effort, source: r.source, reason: r.reason, runId });
+      const marker = `${RUN_MARKER_PREFIX}${runId}`;
+      out(opts, { ...rec, marker }, () =>
+        [`recorded run of ${t.changeId}#${t.number} on ${r.tier}`, `put this line in the subagent prompt so "specsquad report" can link its cost: ${marker}`].join('\n'),
+      );
+      return 0;
+    }
+    case 'dry-run': {
+      const file = args[0];
+      if (!file) throw new UsageError('missing <policy.yaml>');
+      const p = await loadProject(root);
+      const parsed = parsePolicy(await fs.readFile(path.resolve(file), 'utf8'));
+      if (!parsed.policy) throw new PolicyError(parsed.issues);
+      const res = dryRun(p, parsed.policy);
+      out(opts, res, () => formatDryRun(res));
+      return 0;
+    }
+    case 'report': {
+      const p = await loadProject(root);
+      const dir = opts.transcripts ?? (await findTranscriptsDir(root));
+      if (!dir) throw new UsageError('no Claude Code transcripts found for this repo (pass --transcripts <dir>)');
+      if (opts.transcripts && !(await fs.stat(dir).then((s) => s.isDirectory(), () => false))) throw new UsageError('--transcripts is not a folder');
+      const rep = buildUsageReport(p, await scanSubagentRuns(dir), dir);
+      out(opts, rep, () => formatUsageReport(rep));
       return 0;
     }
     case 'review': {
@@ -200,6 +236,7 @@ async function main(): Promise<number> {
         by: { type: 'string' },
         'dry-run': { type: 'boolean', default: false },
         force: { type: 'boolean', default: false },
+        transcripts: { type: 'string' },
         help: { type: 'boolean', short: 'h', default: false },
       },
     });
@@ -219,6 +256,7 @@ async function main(): Promise<number> {
     by: (v.by ?? process.env.USER ?? process.env.USERNAME ?? 'unknown').slice(0, 100),
     dryRun: v['dry-run'] ?? false,
     force: v.force ?? false,
+    ...(v.transcripts ? { transcripts: path.resolve(v.transcripts) } : {}),
   };
   const [cmd, ...rest] = parsed.positionals;
   try {

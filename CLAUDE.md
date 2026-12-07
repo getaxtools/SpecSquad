@@ -16,6 +16,7 @@ SpecSquad reads an OpenSpec repo, shows the plan, and routes each task to a Clau
 - `npm run build` — build all packages
 - `npm test` — run all tests (vitest)
 - `npm run typecheck`
+- `npm run package -w specsquad-vscode` — production bundle + `packages/vscode/specsquad.vsix` (local file; publishing needs the owner's publisher ID and OK)
 
 ## Rules
 

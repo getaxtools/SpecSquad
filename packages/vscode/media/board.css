@@ -39,3 +39,6 @@ h1 { font-size: 1.2em; margin: 0 8px 0 0; }
 button.link { all: unset; cursor: pointer; color: var(--vscode-textLink-foreground); }
 button.link:hover { text-decoration: underline; }
 .empty { opacity: .6; font-size: .9em; padding: 4px; }
+select.tier { border: none; border-radius: 10px; padding: 0 4px; font: inherit; font-size: .85em; cursor: pointer; }
+select.tier:disabled { opacity: .6; cursor: progress; }
+select.tier option { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }

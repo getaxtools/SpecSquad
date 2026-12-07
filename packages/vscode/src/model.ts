@@ -2,7 +2,7 @@
  * Pure, serialisable view model shared by the extension host and the webview.
  * No vscode imports here, so it can be unit-tested with vitest.
  */
-import type { ChangeStatus, Project } from '@specsquad/core';
+import { taskRef, type ChangeStatus, type Project } from '@specsquad/core';
 
 export const COLUMNS: { status: ChangeStatus; label: string }[] = [
   { status: 'proposed', label: 'Proposed' },
@@ -37,6 +37,9 @@ export interface TaskModel {
   source: string;
   reason: string;
   next: boolean;
+  /** Who pinned the tier, when source is override. */
+  overriddenBy?: string;
+  overriddenAt?: string;
 }
 
 export interface CardModel {
@@ -50,7 +53,9 @@ export interface CardModel {
   archivedAt?: string;
   tierCounts: Record<string, number>;
   files: FileLink[];
+  /** Only filled for cards the webview has expanded (keeps postMessage small on big repos). */
   tasks: TaskModel[];
+  tasksLoaded: boolean;
 }
 
 export interface BoardModel {
@@ -63,11 +68,14 @@ export interface BoardModel {
   updatedAt: string;
 }
 
-export function taskRef(changeId: string, number: string, key: string): string {
-  return number ? `${changeId}#${number}` : key;
+export { taskRef };
+
+export interface BoardOptions {
+  /** Change dirs whose tasks are sent. Omit to send every card's tasks. */
+  expanded?: ReadonlySet<string>;
 }
 
-export function toBoardModel(project: Project | undefined, error?: Error): BoardModel {
+export function toBoardModel(project: Project | undefined, error?: Error, opts: BoardOptions = {}): BoardModel {
   const updatedAt = new Date().toISOString();
   if (!project) {
     return { columns: COLUMNS.map((c) => ({ ...c, cards: [], hidden: 0 })), tiers: [], policySource: 'builtin', warnings: [], updatedAt, ...(error ? { error: error.message } : {}) };
@@ -80,9 +88,10 @@ export function toBoardModel(project: Project | undefined, error?: Error): Board
     if (c.total) files.push({ kind: 'tasks', label: 'tasks' });
     for (const cap of [...new Set(c.deltas.map((d) => d.capability))]) files.push({ kind: 'spec', label: `spec: ${cap}`, capability: cap });
     const tierCounts: Record<string, number> = {};
-    const tasks = c.tasks.map((t): TaskModel => {
-      if (!t.done) tierCounts[t.routing.tier] = (tierCounts[t.routing.tier] ?? 0) + 1;
-      return {
+    const loaded = !opts.expanded || opts.expanded.has(c.dir);
+    for (const t of c.tasks) if (!t.done) tierCounts[t.routing.tier] = (tierCounts[t.routing.tier] ?? 0) + 1;
+    const tasks = !loaded ? [] : c.tasks.map((t): TaskModel => {
+      const tm: TaskModel = {
         key: t.key,
         ref: taskRef(c.id, t.number, t.key),
         number: t.number,
@@ -97,8 +106,14 @@ export function toBoardModel(project: Project | undefined, error?: Error): Board
         reason: t.routing.reason,
         next: nextKeys.has(t.key),
       };
+      const o = t.routing.source === 'override' ? project.decisions.overrides.get(t.key) : undefined;
+      if (o) {
+        tm.overriddenBy = o.by;
+        tm.overriddenAt = o.ts;
+      }
+      return tm;
     });
-    const card: CardModel = { dir: c.dir, id: c.id, status: c.status, done: c.done, total: c.total, tags: c.tags, tierCounts, files, tasks };
+    const card: CardModel = { dir: c.dir, id: c.id, status: c.status, done: c.done, total: c.total, tags: c.tags, tierCounts, files, tasks, tasksLoaded: loaded };
     if (c.archivedAt) card.archivedAt = c.archivedAt;
     return card;
   });
