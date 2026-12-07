@@ -1,9 +1,9 @@
 import { readDecisions, type DecisionsState } from './decisions/store.js';
 import { Router, type Routing } from './engine/route.js';
 import { loadRepo } from './openspec/repo.js';
-import { loadPolicy, type PolicyIssue } from './policy/load.js';
+import { loadPolicy, type PolicyIssue, type PolicyResult } from './policy/load.js';
 import type { Policy } from './policy/schema.js';
-import type { Change, ChangeStatus, ParseWarning, Task } from './types.js';
+import type { Change, ChangeStatus, OpenSpecRepo, ParseWarning, Task } from './types.js';
 
 export interface TaskView extends Task {
   routing: Routing;
@@ -30,6 +30,7 @@ export interface Project {
   policyIssues: PolicyIssue[];
   changes: ChangeView[];
   queue: QueueEntry[];
+  recent: RecentItem[];
   /** Overrides whose task no longer exists, or whose tier is gone from the policy. */
   orphans: { taskKey: string; tier: string; problem: string }[];
   warnings: ParseWarning[];
@@ -79,9 +80,52 @@ export function buildQueue(changes: ChangeView[], policy: Policy): QueueEntry[] 
   return entries;
 }
 
+export interface RecentItem {
+  kind: 'archived' | 'run' | 'review' | 'completed';
+  /** ISO timestamp or YYYY-MM-DD. */
+  ts: string;
+  changeId: string;
+  taskKey?: string;
+  title: string;
+  tier?: string;
+  detail?: string;
+}
+
+/** Archived changes plus run/review records, newest first. */
+export function buildRecent(changes: ChangeView[], decisions: DecisionsState, limit = 50): RecentItem[] {
+  const taskText = new Map<string, string>();
+  for (const c of changes) for (const t of c.tasks) taskText.set(t.key, `${c.id}#${t.number || '?'} ${t.text}`);
+  const items: RecentItem[] = [];
+  for (const c of changes) {
+    if (c.archived && c.archivedAt) items.push({ kind: 'archived', ts: c.archivedAt, changeId: c.id, title: `Archived ${c.id}`, detail: `${c.done}/${c.total} tasks` });
+  }
+  for (const r of decisions.records) {
+    if (r.kind === 'run' && r.taskKey && r.changeId) {
+      const item: RecentItem = { kind: 'run', ts: r.ts, changeId: r.changeId, taskKey: r.taskKey, title: taskText.get(r.taskKey) ?? r.taskKey, detail: `ran by ${r.by}` };
+      if (r.tier) item.tier = r.tier;
+      items.push(item);
+    } else if (r.kind === 'review' && r.changeId) {
+      items.push({ kind: 'review', ts: r.ts, changeId: r.changeId, title: `Review ${r.outcome ?? 'pass'}: ${r.changeId}`, detail: `by ${r.by}` });
+    }
+  }
+  items.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+  return items.slice(0, limit);
+}
+
+export interface ProjectInputs {
+  repo: OpenSpecRepo;
+  policyResult: PolicyResult;
+  decisions: DecisionsState;
+}
+
 /** Load repo + policy + decisions and compute everything the board and CLI show. */
 export async function loadProject(root: string): Promise<Project> {
   const [repo, policyResult, decisions] = await Promise.all([loadRepo(root), loadPolicy(root), readDecisions(root)]);
+  return buildProject({ repo, policyResult, decisions });
+}
+
+/** Pure: compute the project view from already-loaded inputs. */
+export function buildProject({ repo, policyResult, decisions }: ProjectInputs): Project {
   if (!policyResult.policy) throw new PolicyError(policyResult.issues);
   const policy = policyResult.policy;
   const router = new Router(policy);
@@ -109,6 +153,7 @@ export async function loadProject(root: string): Promise<Project> {
     policyIssues: policyResult.issues,
     changes,
     queue: buildQueue(changes, policy),
+    recent: buildRecent(changes, decisions),
     orphans,
     warnings: [...repo.warnings, ...decisions.warnings],
     decisions,
@@ -129,4 +174,18 @@ export function findTask(project: Project, ref: string): TaskView | undefined {
   if (exact) return exact;
   const prefixed = all.filter((t) => t.key.startsWith(ref));
   return prefixed.length === 1 ? prefixed[0] : undefined;
+}
+
+/** Flat task + routing shape shared by the CLI's --json output and the MCP server. */
+export function taskSummary(t: TaskView) {
+  const { routing, ...task } = t;
+  return {
+    ...task,
+    tier: routing.tier,
+    model: routing.model,
+    effort: routing.effort,
+    source: routing.source,
+    reason: routing.reason,
+    agent: `specsquad-${routing.tier}`,
+  };
 }

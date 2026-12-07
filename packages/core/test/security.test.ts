@@ -61,3 +61,15 @@ describe('security regressions (Phase 1 review)', () => {
     }
   });
 });
+
+describe('security regressions (Phase 2 review)', async () => {
+  const { classifyPath } = await import('@specsquad/core');
+  it('classifyPath never yields a change with an empty folder name', () => {
+    for (const p of ['openspec/changes/', 'openspec/changes/archive/', 'openspec/changes//tasks.md', 'openspec\\changes\\\\x']) {
+      const r = classifyPath(p);
+      if (r.kind === 'change') expect(r.dir.split('/').pop(), p).not.toBe('');
+    }
+    expect(classifyPath('openspec/changes/').kind).toBe('all');
+    expect(classifyPath('openspec/changes//add-auth/tasks.md')).toEqual({ kind: 'change', dir: 'openspec/changes/add-auth', archived: false });
+  });
+});

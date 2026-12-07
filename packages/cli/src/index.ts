@@ -13,6 +13,7 @@ import {
   loadPolicy,
   loadProject,
   safeWriteFile,
+  taskSummary,
   type Project,
   type TaskView,
 } from '@specsquad/core';
@@ -58,10 +59,7 @@ function out(opts: Opts, data: unknown, text: () => string): void {
   process.stdout.write(opts.json ? JSON.stringify(data, null, 2) + '\n' : termSafe(text()) + '\n');
 }
 
-function taskJson(t: TaskView) {
-  const { routing, ...task } = t;
-  return { ...task, tier: routing.tier, model: routing.model, effort: routing.effort, source: routing.source, reason: routing.reason, agent: agentNameForTier(routing.tier) };
-}
+const taskJson = taskSummary;
 
 function requireTask(p: Project, ref: string | undefined): TaskView {
   if (!ref) throw new UsageError('missing <task>');
