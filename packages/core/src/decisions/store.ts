@@ -1,27 +1,30 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod/mini';
+import '../zod.js';
 import { safeAppendFile } from '../fs/safeWrite.js';
 import { TIER_NAME } from '../policy/schema.js';
 import type { ParseWarning } from '../types.js';
 
 export const DECISIONS_PATH = '.specsquad/decisions.jsonl';
 
+const str = (max: number) => z.optional(z.string().check(z.maxLength(max)));
+
 const recordSchema = z.strictObject({
-  ts: z.string().max(40),
-  by: z.string().max(100),
+  ts: z.string().check(z.maxLength(40)),
+  by: z.string().check(z.maxLength(100)),
   kind: z.enum(['override', 'clear', 'run', 'review']),
-  taskKey: z.string().max(200).optional(),
-  changeId: z.string().max(200).optional(),
-  tier: z.string().regex(TIER_NAME).optional(),
-  model: z.string().max(80).optional(),
-  effort: z.string().max(20).optional(),
-  source: z.string().max(20).optional(),
-  reason: z.string().max(500).optional(),
-  outcome: z.enum(['pass', 'fail']).optional(),
-  note: z.string().max(500).optional(),
+  taskKey: str(200),
+  changeId: str(200),
+  tier: z.optional(z.string().check(z.regex(TIER_NAME))),
+  model: str(80),
+  effort: str(20),
+  source: str(20),
+  reason: str(500),
+  outcome: z.optional(z.enum(['pass', 'fail'])),
+  note: str(500),
   /** Set on run records; the orchestrator puts "specsquad-run:<runId>" in the subagent prompt. */
-  runId: z.string().regex(/^[a-z0-9]{8,32}$/).optional(),
+  runId: z.optional(z.string().check(z.regex(/^[a-z0-9]{8,32}$/))),
 });
 
 export type DecisionRecord = z.infer<typeof recordSchema>;
