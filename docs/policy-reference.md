@@ -73,3 +73,17 @@ Every condition in a rule must match (AND). Every item inside a list is an alter
 
 - In VS Code, a line at the top of `routing.yaml` says how many open tasks your unsaved edit would move. Click it to list them.
 - From the CLI: `specsquad dry-run path/to/candidate.yaml`
+
+## Starting a tier agent as the main session (verified)
+
+Checked against Claude Code 2.1.325 on Windows on 2026-12-07, with a probe agent (`model: haiku`, `effort: low`) and print-mode runs. The dashboard Run button (in development) relies on these results.
+
+| Flag | Behaviour |
+|---|---|
+| `--agent specsquad-<tier>` | Applies the agent's **model** and prompt to the main session. It does **not** apply the agent's `effort`: the session ran at the default (`medium`). |
+| `--effort <level>` | Sets the session's effort. Pass the tier's effort explicitly. |
+| `--session-id <uuid>` | The transcript is written to `<projects folder>/<encoded cwd>/<uuid>.jsonl`, so cost can be linked to one exact file. |
+| `--` | Ends the options. Text after it, including words like `--print`, stays in the prompt. |
+| `--permission-mode manual` | Overrides a project `.claude/settings.json` `permissions.defaultMode` and an agent file's `permissionMode`: in both cases the Write tool still asked for permission. The transcript records the mode as `default`. |
+
+Without the flag, a project `defaultMode: acceptEdits` takes effect: files were written without asking. A repo can therefore weaken permission prompts through its own settings, which is why a run always passes `--permission-mode` and shows project Claude settings before it starts.
