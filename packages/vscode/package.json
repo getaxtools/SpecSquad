@@ -181,13 +181,13 @@
           "type": "string",
           "default": "",
           "scope": "application",
-          "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: your OS user name."
+          "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: `unknown`."
         },
         "specsquad.transcriptsDir": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "Claude Code project folder to read for the cost report. Empty: found from the workspace path under `~/.claude/projects`."
+          "markdownDescription": "Transcripts folder for the cost report in workspaces where you have not chosen one. Empty: Usage and Cost asks you to choose the folder once per workspace."
         }
       }
     },

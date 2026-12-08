@@ -3,7 +3,7 @@ import path from 'node:path';
 import {
   buildUsageReport,
   dryRun,
-  findTranscriptsDir,
+  encodeProjectPath,
   formatUsageReport,
   parsePolicy,
   scanSubagentRuns,
@@ -105,18 +105,64 @@ export function registerPolicyEditor(root: string, store: ProjectStore, output: 
   return { disposable, showDryRun };
 }
 
+const TRANSCRIPTS_KEY = 'specsquad.transcriptsDir';
+
+/** The user-level setting only: a workspace's .vscode/settings.json cannot choose what is read. */
+const configuredTranscriptsDir = () => vscode.workspace.getConfiguration('specsquad').inspect<string>('transcriptsDir')?.globalValue?.trim() || undefined;
+
+/**
+ * The Claude Code transcripts folder for this workspace: the folder the user picked for it before
+ * (kept in this workspace's local storage, not in the repo), else the user-level setting, else ask
+ * once. With `pickAgain`, always ask. SpecSquad does not look in the home folder by itself.
+ */
+async function transcriptsDir(root: string, memory: vscode.Memento, pickAgain: boolean): Promise<string | undefined> {
+  if (!pickAgain) {
+    const remembered = memory.get<string>(TRANSCRIPTS_KEY);
+    if (remembered) {
+      const ok = await vscode.workspace.fs.stat(vscode.Uri.file(remembered)).then((st) => !!(st.type & vscode.FileType.Directory), () => false);
+      if (ok) return remembered;
+    }
+    const configured = configuredTranscriptsDir();
+    if (configured) return configured;
+  }
+  const pick = await vscode.window.showInformationMessage(
+    'SpecSquad: choose the Claude Code transcripts folder for this project.',
+    { modal: true, detail: `It is the folder named ${encodeProjectPath(root)} inside Claude Code's projects folder. SpecSquad only reads it, and remembers your choice for this workspace.` },
+    'Choose Folder',
+  );
+  if (pick !== 'Choose Folder') return undefined;
+  const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use This Folder' });
+  const dir = picked?.[0]?.fsPath;
+  if (dir) await memory.update(TRANSCRIPTS_KEY, dir);
+  return dir;
+}
+
 /** Tokens/cost per tier and task from Claude Code's local transcripts, shown as a plain-text document. */
-export async function showUsageReport(root: string, store: ProjectStore, reportError: (summary: string, e: Error) => Promise<void>): Promise<void> {
+export async function showUsageReport(
+  root: string,
+  store: ProjectStore,
+  memory: vscode.Memento,
+  reportError: (summary: string, e: Error) => Promise<void>,
+): Promise<void> {
   const project = store.project;
   if (!project) return reportError('the project is not loaded', store.error ?? new Error('no project'));
-  const configured = vscode.workspace.getConfiguration('specsquad').get<string>('transcriptsDir')?.trim();
-  const dir = configured || (await findTranscriptsDir(root));
-  if (!dir) {
-    vscode.window.showInformationMessage('SpecSquad: no Claude Code transcripts found for this folder yet. Run some tasks through the specsquad-* subagents first.');
-    return;
-  }
+  let dir = await transcriptsDir(root, memory, false);
+  if (!dir) return;
   try {
-    const report = buildUsageReport(project, await scanSubagentRuns(dir), dir);
+    let runs = await scanSubagentRuns(dir);
+    if (!runs.length) {
+      const again = await vscode.window.showInformationMessage(
+        'SpecSquad: no SpecSquad runs found in that folder yet.',
+        'Choose Another Folder',
+        'Show Report',
+      );
+      if (again === 'Choose Another Folder') {
+        dir = await transcriptsDir(root, memory, true);
+        if (!dir) return;
+        runs = await scanSubagentRuns(dir);
+      } else if (again !== 'Show Report') return;
+    }
+    const report = buildUsageReport(project, runs, dir);
     const doc = await vscode.workspace.openTextDocument({ language: 'plaintext', content: `SpecSquad cost report\n${new Date().toLocaleString()}\n\n${formatUsageReport(report, 50)}\n` });
     await vscode.window.showTextDocument(doc, { preview: true });
   } catch (e) {

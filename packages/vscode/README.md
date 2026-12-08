@@ -41,8 +41,15 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 
 | Setting | Default | |
 |---|---|---|
-| `specsquad.userName` | your OS user | Name stored when you change a task's tier |
-| `specsquad.transcriptsDir` | found automatically | Claude Code project folder for Usage and Cost |
+| `specsquad.userName` | `unknown` | Name stored when you change a task's tier |
+| `specsquad.transcriptsDir` | empty | Transcripts folder for Usage and Cost in workspaces where you have not chosen one. Empty: you choose the folder once per workspace |
+
+## What SpecSquad reads and writes
+
+- **Reads** the `openspec/` folder, `.specsquad/routing.yaml` and `.specsquad/decisions.jsonl` in the open workspace.
+- **Reads**, only when you run **Usage and Cost**, the Claude Code transcripts folder you choose. The extension does not look in your home folder by itself. (The `specsquad report` CLI command does look for the folder under `~/.claude/projects` unless you pass `--transcripts`.)
+- **Writes** only `.specsquad/**` and `.claude/agents/specsquad-*.md`: the default rules and agent files after you confirm, and a line in `.specsquad/decisions.jsonl` when you change a task's tier.
+- **Never** changes OpenSpec files, starts other programs or connects to the network.
 
 ## Workspace Trust
 

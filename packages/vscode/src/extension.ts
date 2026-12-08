@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
-import os from 'node:os';
 import { ProjectStore, appendDecision, cleanName, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
 import { toBoardModel, type BoardModel } from './model.js';
 import { BoardPanel, type BoardHost } from './board.js';
@@ -148,7 +147,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('specsquad.getStarted', getStarted),
     vscode.commands.registerCommand('specsquad.refresh', withSession((s) => s.reload())),
     vscode.commands.registerCommand('specsquad.showDryRun', withSession((s) => s.showDryRun())),
-    vscode.commands.registerCommand('specsquad.showReport', withSession((s) => showUsageReport(s.root, s.store, reportError))),
+    vscode.commands.registerCommand('specsquad.showReport', withSession((s) => showUsageReport(s.root, s.store, context.workspaceState, reportError))),
     vscode.commands.registerCommand(
       'specsquad.copyNext',
       withSession(async (s) => {
@@ -163,7 +162,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const uri = vscode.Uri.joinPath(s.folder.uri, ...POLICY_PATH.split('/'));
         try {
           await vscode.workspace.fs.stat(uri);
-        } catch {
+        } catch (e) {
+          // Only a missing file offers the defaults; any other error (permissions, I/O) is reported.
+          if (!(e instanceof vscode.FileSystemError && e.code === 'FileNotFound')) {
+            return reportError('could not open the routing rules', e instanceof Error ? e : new Error(String(e)));
+          }
           const pick = await vscode.window.showInformationMessage(`No ${POLICY_PATH} yet. Create it from the default rules?`, 'Create', 'Cancel');
           if (pick !== 'Create') return;
           await safeWriteFile(s.root, POLICY_PATH, DEFAULT_POLICY_YAML);
@@ -203,34 +206,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const folder = await findOpenSpecFolder();
   if (folder) return start(folder);
 
-  // No plan yet: start as soon as an openspec/ folder appears in the workspace.
+  // No plan yet: start as soon as an openspec/ folder appears in the workspace,
+  // then drop these watchers so later file events do not re-check every folder.
+  const bootWatchers: vscode.FileSystemWatcher[] = [];
+  const onCreate = async () => {
+    if (session) return;
+    const found = await findOpenSpecFolder();
+    if (!found || session) return;
+    await start(found);
+    for (const w of bootWatchers.splice(0)) w.dispose();
+    BoardPanel.current?.update();
+  };
   for (const f of vscode.workspace.workspaceFolders ?? []) {
     const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, 'openspec{,/**}'));
-    const onCreate = async () => {
-      const found = await findOpenSpecFolder();
-      if (!found || session) return;
-      await start(found);
-      BoardPanel.current?.update();
-    };
     w.onDidCreate(onCreate);
-    context.subscriptions.push(w);
+    bootWatchers.push(w);
   }
+  context.subscriptions.push({ dispose: () => bootWatchers.splice(0).forEach((w) => w.dispose()) });
 }
 
 export function deactivate(): void {}
 
 function userName(): string {
-  const configured = vscode.workspace.getConfiguration('specsquad').get<string>('userName');
-  let name = configured?.trim();
-  if (!name) {
-    try {
-      name = os.userInfo().username;
-    } catch {
-      name = 'unknown';
-    }
-  }
+  const configured = vscode.workspace.getConfiguration('specsquad').get<string>('userName') ?? '';
   // Invisible and direction characters would make the decisions log misleading.
-  return cleanName(name) || 'unknown';
+  return cleanName(configured) || 'unknown';
 }
 
 async function findOpenSpecFolder(): Promise<vscode.WorkspaceFolder | undefined> {

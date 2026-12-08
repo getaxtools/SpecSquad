@@ -9,4 +9,5 @@
 - Next up and Recently finished views, status bar item
 - Inline validation for `.specsquad/routing.yaml` and a preview of which open tasks an edit would move
 - Generate `specsquad-<tier>` Claude Code subagents from the routing rules
-- Usage and cost report from Claude Code's local subagent transcripts
+- Usage and cost report from Claude Code's local subagent transcripts, read from a folder you choose once per workspace
+- The generated `specsquad-reviewer` agent has read-only tools (Read, Grep, Glob)
