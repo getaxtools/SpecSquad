@@ -27,19 +27,25 @@ SpecSquad reads an OpenSpec repo, shows the plan, and routes each task to a Clau
 
 ## Development workflow (agents)
 
-Three project agents live in `.claude/agents/`:
+Six project agents live in `.claude/agents/`:
 
 | Agent | When | Edits? |
 |---|---|---|
+| `threat-modeler` | Before coding a change that adds an input, a write location, a child process, a parser, an MCP tool or a webview action | No (read-only) |
 | `qa-tester` | After each feature or fix, before calling it done | Tests and fixtures only |
 | `code-optimizer` | After QA passes, on the changed files | Source, behaviour-preserving |
+| `standards-reviewer` | After QA passes, on the diff | No (read-only) |
 | `security-reviewer` | Before every commit touching `packages/*` | No (read-only) |
+| `release-auditor` | Before packaging or publishing, and when `package.json`, the lockfile, `esbuild.mjs` or `.vscodeignore` change | No (read-only) |
 
 Loop for every feature:
 
-1. Build the feature with its basic tests.
-2. Run `qa-tester` on it. Fix any bugs it reports, then re-run it until PASS.
-3. Run `code-optimizer` and `security-reviewer` in parallel on the diff.
-4. Fix BLOCK findings from security, re-run tests, then commit.
+1. For a change with new attack surface, run `threat-modeler` on its proposal/design and add its rules and tests to the change's `design.md` and `tasks.md`.
+2. Build the feature with its basic tests.
+3. Run `qa-tester` on it. Fix any bugs it reports, then re-run it until PASS.
+4. Run `code-optimizer`, `standards-reviewer` and `security-reviewer` in parallel on the diff.
+5. Fix BLOCK (security) and must-fix (standards) findings, re-run tests, then commit.
+
+Before any `.vsix` or npm release, run `release-auditor` and publish only on READY TO PUBLISH.
 
 The generated routing agents (`specsquad-light`, `specsquad-heavy`, …) are SpecSquad's product output for user repos — do not confuse them with these dev agents.
