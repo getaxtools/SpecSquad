@@ -8,13 +8,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/skbss/SpecSquad.git",
+    "url": "https://github.com/getaxtools/SpecSquad.git",
     "directory": "packages/vscode"
   },
   "bugs": {
-    "url": "https://github.com/skbss/SpecSquad/issues"
+    "url": "https://github.com/getaxtools/SpecSquad/issues"
   },
-  "homepage": "https://github.com/skbss/SpecSquad/tree/main/packages/vscode#readme",
+  "homepage": "https://github.com/getaxtools/SpecSquad/tree/main/packages/vscode#readme",
   "engines": {
     "vscode": "^1.100.0"
   },

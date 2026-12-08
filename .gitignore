@@ -3,3 +3,6 @@ dist/
 *.tsbuildinfo
 coverage/
 .DS_Store
+
+# personal git settings (email, GitHub id)
+.gitconfig.local
