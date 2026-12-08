@@ -1,10 +1,9 @@
 {
   "name": "specsquad-vscode",
   "displayName": "SpecSquad",
-  "description": "OpenSpec plan board with per-task Claude model and effort routing",
+  "description": "OpenSpec plan board that routes each task to an AI model and effort level from a policy file",
   "version": "0.1.0",
-  "private": true,
-  "publisher": "specsquad",
+  "publisher": "getaxtools",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -24,10 +23,10 @@
   ],
   "keywords": [
     "openspec",
-    "claude",
-    "claude code",
     "kanban",
-    "spec-driven"
+    "spec-driven",
+    "ai agents",
+    "model routing"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
