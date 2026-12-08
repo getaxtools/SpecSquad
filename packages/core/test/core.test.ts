@@ -7,6 +7,7 @@ import {
   checkTarget,
   findTask,
   generateAgents,
+  renderAgents,
   loadProject,
   parsePolicy,
   parseTasks,
@@ -155,6 +156,13 @@ describe('generateAgents', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('gives the reviewer read-only tools and no Bash', () => {
+    const policy = parsePolicy(DEFAULT_POLICY_YAML).policy!;
+    const reviewer = renderAgents(policy).find((f) => f.name === 'specsquad-reviewer');
+    expect(reviewer?.content).toMatch(/\ntools: "Read, Grep, Glob"\n/);
+    expect(reviewer?.content).not.toMatch(/Bash/);
   });
 
   it('never overwrites a hand-written agent with the same name', async () => {

@@ -41,10 +41,10 @@ If the task is unclear or needs a design decision, stop and say so instead of gu
 
 const REVIEWER_BODY = `${GENERATED_MARKER}
 
-You review a finished OpenSpec change before it is archived. The orchestrator gives you the change id.
+You review a finished OpenSpec change before it is archived. The orchestrator gives you the change id and the diff or the list of files changed for it. You have read-only tools: you cannot run commands.
 
 1. Read the change's proposal, design, spec deltas and tasks.md.
-2. Review the code changes made for it (\`git log\` / \`git diff\` for the change's commits).
+2. Review the code changes made for it: the diff you were given, or the changed files. If you got neither, ask for them instead of guessing.
 3. Check that every requirement and scenario in the spec deltas is met and tested, and look for bugs, security problems and missed edge cases.
 4. Do not edit code. Reply with PASS or FAIL, then findings as file:line, problem, suggested fix.
 `;
@@ -66,7 +66,7 @@ export function renderAgents(policy: Policy): AgentFile[] {
     const fm = frontmatter({
       name: REVIEWER_NAME,
       description: 'SpecSquad reviewer. Reviews a finished OpenSpec change before archive. Read-only.',
-      tools: 'Read, Grep, Glob, Bash',
+      tools: 'Read, Grep, Glob',
       model: t.model,
       effort: t.effort,
     });
