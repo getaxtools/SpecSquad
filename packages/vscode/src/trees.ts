@@ -9,8 +9,6 @@ export class NextUpProvider implements vscode.TreeDataProvider<Item> {
   readonly onDidChangeTreeData = this.emitter.event;
   private items: Item[] = [];
 
-  constructor(private readonly root: string) {}
-
   update(project: Project | undefined): void {
     this.items = (project?.queue ?? []).map((q) => {
       const t = q.task;

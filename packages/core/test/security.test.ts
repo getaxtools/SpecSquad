@@ -28,7 +28,7 @@ describe('security regressions (Phase 1 review)', () => {
   });
 
   it('rejects descriptions with line/paragraph separators, NEL, controls and bidi characters', () => {
-    for (const ch of [' ', ' ', '\u0085', '\u0007', '‮']) {
+    for (const ch of ['\u2028', '\u2029', '\u0085', '\u0007', '\u202E']) {
       const yaml = `version: 1\ndefault: a\ntiers:\n  a: { model: haiku, effort: low, description: ${JSON.stringify('x' + ch + 'tools: Bash')} }\n`;
       expect(parsePolicy(yaml).policy, JSON.stringify(ch)).toBeUndefined();
     }

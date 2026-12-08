@@ -2,14 +2,18 @@ import * as vscode from 'vscode';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Project } from '@specsquad/core';
-import { toBoardModel, type BoardModel } from './model.js';
-import { checkOverride, isKnownRef, parseMessage, resolveOpenTarget, type WebviewMessage } from './messages.js';
+import { MAX_TASKS_SENT, noOpenSpecModel, toBoardModel, type BoardModel } from './model.js';
+import { checkOverride, isKnownRef, parseMessage, resolveOpenTarget, type DashboardAction, type WebviewMessage } from './messages.js';
 
 export interface BoardHost {
-  root: string;
+  /** Folder with the loaded plan; undefined while the workspace has no openspec/ folder. */
+  root(): string | undefined;
+  projectName(): string;
   project(): Project | undefined;
   error(): Error | undefined;
   refresh(): Promise<void>;
+  /** Run one allow-listed dashboard button. */
+  runAction(id: DashboardAction): Promise<void>;
   /** Persist an override (tier) or clear it (null). Called only after validation. */
   setOverride(taskKey: string, changeId: string, tier: string | null): Promise<void>;
 }
@@ -17,8 +21,11 @@ export interface BoardHost {
 export class BoardPanel {
   static current: BoardPanel | undefined;
   private readonly disposables: vscode.Disposable[] = [];
-  /** Cards the webview has expanded; only their tasks are sent. */
-  private expanded = new Set<string>();
+  /**
+   * Which tasks to send: the cards the Board view has expanded, or (Tasks view) every
+   * active change's tasks, archived ones too when "Show finished" is on, up to MAX_TASKS_SENT.
+   */
+  private tasksFor: { all: false; dirs: Set<string> } | { all: true; finished: boolean } = { all: false, dirs: new Set() };
   private model: BoardModel;
 
   static show(extensionUri: vscode.Uri, host: BoardHost): void {
@@ -27,7 +34,7 @@ export class BoardPanel {
       BoardPanel.current.update();
       return;
     }
-    const panel = vscode.window.createWebviewPanel('specsquad.board', 'SpecSquad Plan Board', vscode.ViewColumn.Active, {
+    const panel = vscode.window.createWebviewPanel('specsquad.board', 'SpecSquad Dashboard', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: false,
       localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'media')],
@@ -40,7 +47,7 @@ export class BoardPanel {
     extensionUri: vscode.Uri,
     private readonly host: BoardHost,
   ) {
-    this.model = toBoardModel(host.project(), host.error(), { expanded: this.expanded });
+    this.model = this.build();
     panel.webview.html = renderHtml(panel.webview, extensionUri);
     panel.iconPath = vscode.Uri.joinPath(extensionUri, 'media', 'icon.svg');
     panel.onDidDispose(() => this.dispose(), null, this.disposables);
@@ -49,8 +56,17 @@ export class BoardPanel {
 
   /** Rebuild from the current project and send it to the webview. */
   update(): void {
-    this.model = toBoardModel(this.host.project(), this.host.error(), { expanded: this.expanded });
+    this.model = this.build();
     void this.panel.webview.postMessage({ type: 'model', model: this.model });
+  }
+
+  private build(): BoardModel {
+    if (!this.host.root()) return noOpenSpecModel(this.host.projectName());
+    const project = this.host.project();
+    const t = this.tasksFor;
+    if (!t.all) return toBoardModel(project, this.host.error(), { expanded: t.dirs });
+    const dirs = new Set((project?.changes ?? []).filter((c) => !c.archived || t.finished).map((c) => c.dir));
+    return toBoardModel(project, this.host.error(), { expanded: dirs, maxTasks: MAX_TASKS_SENT });
   }
 
   private async onMessage(raw: unknown): Promise<void> {
@@ -65,10 +81,13 @@ export class BoardPanel {
         return;
       case 'expand': {
         const known = new Set(this.host.project()?.changes.map((c) => c.dir) ?? []);
-        this.expanded = new Set(msg.dirs.filter((d) => known.has(d)));
+        this.tasksFor = msg.all ? { all: true, finished: msg.finished === true } : { all: false, dirs: new Set(msg.dirs.filter((d) => known.has(d))) };
         this.update();
         return;
       }
+      case 'action':
+        await this.host.runAction(msg.id);
+        return;
       case 'copy':
         if (isKnownRef(this.host.project(), msg.ref)) {
           await vscode.env.clipboard.writeText(msg.ref);
@@ -93,10 +112,11 @@ export class BoardPanel {
   }
 
   private async onOpen(msg: Extract<WebviewMessage, { type: 'open' }>): Promise<void> {
+    const root = this.host.root();
     const rel = resolveOpenTarget(this.model, msg);
-    if (!rel) return;
-    const abs = path.resolve(this.host.root, ...rel.split('/'));
-    const back = path.relative(this.host.root, abs);
+    if (!root || !rel) return;
+    const abs = path.resolve(root, ...rel.split('/'));
+    const back = path.relative(root, abs);
     if (back.startsWith('..') || path.isAbsolute(back)) return;
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
     const ln = msg.line ? msg.line - 1 : 0;
@@ -127,11 +147,10 @@ function renderHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${style}">
-<title>SpecSquad Plan Board</title>
+<title>SpecSquad Dashboard</title>
 </head>
 <body>
-<header id="top"></header>
-<main id="board" aria-label="Plan board"></main>
+<div id="app"></div>
 <script nonce="${nonce}" src="${script}"></script>
 </body>
 </html>`;

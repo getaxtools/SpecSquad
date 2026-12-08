@@ -4,7 +4,16 @@
   "description": "OpenSpec plan board that routes each task to an AI model and effort level from a policy file",
   "version": "0.1.0",
   "publisher": "getaxtools",
+  "author": {
+    "name": "AXTools"
+  },
   "license": "MIT",
+  "pricing": "Free",
+  "galleryBanner": {
+    "color": "#1E293B",
+    "theme": "dark"
+  },
+  "qna": "https://github.com/getaxtools/SpecSquad/issues",
   "repository": {
     "type": "git",
     "url": "https://github.com/getaxtools/SpecSquad.git",
@@ -18,6 +27,7 @@
     "vscode": "^1.100.0"
   },
   "categories": [
+    "AI",
     "Visualization",
     "Other"
   ],
@@ -26,7 +36,9 @@
     "kanban",
     "spec-driven",
     "ai agents",
-    "model routing"
+    "model routing",
+    "project board",
+    "task planning"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -43,9 +55,38 @@
     "commands": [
       {
         "command": "specsquad.openBoard",
-        "title": "Open Plan Board",
+        "title": "Dashboard",
         "category": "SpecSquad",
-        "icon": "$(project)"
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "specsquad.copyNext",
+        "title": "Copy Next Task",
+        "category": "SpecSquad",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "specsquad.openPolicy",
+        "title": "Routing Rules",
+        "category": "SpecSquad",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "specsquad.showDryRun",
+        "title": "Preview Rule Changes",
+        "category": "SpecSquad"
+      },
+      {
+        "command": "specsquad.generateAgents",
+        "title": "Set Up Agents",
+        "category": "SpecSquad",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "specsquad.showReport",
+        "title": "Usage and Cost",
+        "category": "SpecSquad",
+        "icon": "$(graph)"
       },
       {
         "command": "specsquad.refresh",
@@ -54,36 +95,14 @@
         "icon": "$(refresh)"
       },
       {
-        "command": "specsquad.copyNext",
-        "title": "Copy Next Task Reference",
+        "command": "specsquad.getStarted",
+        "title": "Get Started",
         "category": "SpecSquad",
-        "icon": "$(copy)"
-      },
-      {
-        "command": "specsquad.openPolicy",
-        "title": "Open Routing Policy",
-        "category": "SpecSquad",
-        "icon": "$(settings-gear)"
-      },
-      {
-        "command": "specsquad.generateAgents",
-        "title": "Generate Tier Subagents",
-        "category": "SpecSquad"
+        "icon": "$(rocket)"
       },
       {
         "command": "specsquad.openTask",
         "title": "Open Task",
-        "category": "SpecSquad"
-      },
-      {
-        "command": "specsquad.showReport",
-        "title": "Show Cost Report",
-        "category": "SpecSquad",
-        "icon": "$(graph)"
-      },
-      {
-        "command": "specsquad.showDryRun",
-        "title": "Preview Policy Changes",
         "category": "SpecSquad"
       }
     ],
@@ -111,7 +130,13 @@
     "viewsWelcome": [
       {
         "view": "specsquad.next",
-        "contents": "No ready or in-progress tasks.\n[Open Plan Board](command:specsquad.openBoard)"
+        "contents": "No OpenSpec plan in this folder. SpecSquad reads the openspec/ folder of an OpenSpec project.\n[Open Dashboard](command:specsquad.openBoard)\n[Get Started](command:specsquad.getStarted)",
+        "when": "!specsquad.active"
+      },
+      {
+        "view": "specsquad.next",
+        "contents": "Nothing is ready to run. Open the dashboard to see the whole plan.\n[Open Dashboard](command:specsquad.openBoard)",
+        "when": "specsquad.active"
       }
     ],
     "menus": {
@@ -123,22 +148,22 @@
         },
         {
           "command": "specsquad.copyNext",
-          "when": "view == specsquad.next",
+          "when": "view == specsquad.next && specsquad.active",
           "group": "navigation@2"
         },
         {
           "command": "specsquad.refresh",
-          "when": "view == specsquad.next",
+          "when": "view == specsquad.next && specsquad.active",
           "group": "navigation@3"
         },
         {
           "command": "specsquad.openPolicy",
-          "when": "view == specsquad.next",
+          "when": "view == specsquad.next && specsquad.active",
           "group": "navigation@4"
         },
         {
           "command": "specsquad.showReport",
-          "when": "view == specsquad.recent",
+          "when": "view == specsquad.recent && specsquad.active",
           "group": "navigation@1"
         }
       ],
@@ -165,7 +190,60 @@
           "markdownDescription": "Claude Code project folder to read for the cost report. Empty: found from the workspace path under `~/.claude/projects`."
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "specsquad.start",
+        "title": "Get started with SpecSquad",
+        "description": "See your OpenSpec plan and route each task to the right model and effort level.",
+        "steps": [
+          {
+            "id": "dashboard",
+            "title": "Open the dashboard",
+            "description": "See every change, what is next, and how tasks split across tiers.\n[Open Dashboard](command:specsquad.openBoard)",
+            "media": {
+              "markdown": "media/walkthrough/dashboard.md"
+            },
+            "completionEvents": [
+              "onCommand:specsquad.openBoard"
+            ]
+          },
+          {
+            "id": "rules",
+            "title": "Set your routing rules",
+            "description": "Tiers map to a model and effort level; rules decide which tier each task gets.\n[Open Routing Rules](command:specsquad.openPolicy)",
+            "media": {
+              "markdown": "media/walkthrough/rules.md"
+            },
+            "completionEvents": [
+              "onCommand:specsquad.openPolicy"
+            ]
+          },
+          {
+            "id": "agents",
+            "title": "Set up the agents",
+            "description": "Write one Claude Code subagent per tier so the model and effort are enforced.\n[Set Up Agents](command:specsquad.generateAgents)",
+            "media": {
+              "markdown": "media/walkthrough/agents.md"
+            },
+            "completionEvents": [
+              "onCommand:specsquad.generateAgents"
+            ]
+          },
+          {
+            "id": "run",
+            "title": "Run tasks and track cost",
+            "description": "Copy the next task into Claude Code, then check tokens and cost per tier.\n[Copy Next Task](command:specsquad.copyNext)\n[Usage and Cost](command:specsquad.showReport)",
+            "media": {
+              "markdown": "media/walkthrough/run.md"
+            },
+            "completionEvents": [
+              "onCommand:specsquad.copyNext"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

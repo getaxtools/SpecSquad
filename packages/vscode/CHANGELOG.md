@@ -2,9 +2,11 @@
 
 ## 0.1.0 — first public version
 
-- Plan board with six status columns, task drill-down and one-click file links
-- Tier overrides from the board, saved to `.specsquad/decisions.jsonl`
+- Dashboard with totals, the next task and why, a tier legend that filters, and Board and Tasks views with search and filters
+- Plain command names: Dashboard, Copy Next Task, Routing Rules, Preview Rule Changes, Set Up Agents, Usage and Cost, Refresh, Get Started
+- Get Started walkthrough; the dashboard explains what to do in folders without `openspec/` and picks the plan up when it appears
+- Change a task's tier from the dashboard, saved to `.specsquad/decisions.jsonl`
 - Next up and Recently finished views, status bar item
 - Inline validation for `.specsquad/routing.yaml` and a preview of which open tasks an edit would move
-- Generate `specsquad-<tier>` Claude Code subagents from the policy
-- Cost report from Claude Code's local subagent transcripts
+- Generate `specsquad-<tier>` Claude Code subagents from the routing rules
+- Usage and cost report from Claude Code's local subagent transcripts

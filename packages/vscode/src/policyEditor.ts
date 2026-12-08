@@ -20,7 +20,7 @@ const DEBOUNCE_MS = 300;
  *  - a CodeLens at the top showing how many open tasks the (unsaved) edit would move,
  *    with a Quick Pick listing them (plain text only)
  */
-export function registerPolicyEditor(root: string, store: ProjectStore, output: vscode.OutputChannel): vscode.Disposable {
+export function registerPolicyEditor(root: string, store: ProjectStore, output: vscode.OutputChannel): { disposable: vscode.Disposable; showDryRun: () => Promise<void> } {
   const policyFile = path.join(root, ...POLICY_PATH.split('/'));
   const isPolicy = (doc: vscode.TextDocument) => doc.uri.scheme === 'file' && path.normalize(doc.uri.fsPath).toLowerCase() === path.normalize(policyFile).toLowerCase();
   const diagnostics = vscode.languages.createDiagnosticCollection('specsquad');
@@ -68,7 +68,13 @@ export function registerPolicyEditor(root: string, store: ProjectStore, output: 
 
   const showDryRun = async () => {
     const editor = vscode.window.visibleTextEditors.find((e) => isPolicy(e.document));
-    if (editor) check(editor.document);
+    if (!editor) {
+      // The preview compares unsaved edits with the plan: open the rules first.
+      await vscode.commands.executeCommand('specsquad.openPolicy');
+      vscode.window.showInformationMessage('SpecSquad: edit the routing rules. The line at the top shows which open tasks would move.');
+      return;
+    }
+    check(editor.document);
     if (!lastDryRun) return;
     if (!lastDryRun.changed.length) {
       vscode.window.showInformationMessage('SpecSquad: this policy does not change any open task.');
@@ -87,7 +93,7 @@ export function registerPolicyEditor(root: string, store: ProjectStore, output: 
   for (const doc of vscode.workspace.textDocuments) check(doc);
   output.appendLine(`watching ${POLICY_PATH} for edits`);
 
-  return vscode.Disposable.from(
+  const disposable = vscode.Disposable.from(
     diagnostics,
     lensEmitter,
     { dispose: () => clearTimeout(timer) },
@@ -95,8 +101,8 @@ export function registerPolicyEditor(root: string, store: ProjectStore, output: 
     vscode.workspace.onDidOpenTextDocument(check),
     vscode.workspace.onDidChangeTextDocument((e) => schedule(e.document)),
     vscode.workspace.onDidCloseTextDocument((doc) => isPolicy(doc) && diagnostics.delete(doc.uri)),
-    vscode.commands.registerCommand('specsquad.showDryRun', showDryRun),
   );
+  return { disposable, showDryRun };
 }
 
 /** Tokens/cost per tier and task from Claude Code's local transcripts, shown as a plain-text document. */

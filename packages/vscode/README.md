@@ -1,33 +1,49 @@
 # SpecSquad for VS Code
 
-See your whole OpenSpec plan in one board, and route every task to the right Claude model and effort level from a policy file you review in git.
+See your whole OpenSpec plan in one dashboard, and route every task to the right Claude model and effort level from routing rules you review in git.
 
 ## What you get
 
-- **Plan board**: one card per OpenSpec change in six columns: Proposed, Ready, In progress, Review, Done and Archived. Each card shows its progress from `tasks.md` and how many open tasks sit in each tier.
-- **Task drill-down**: open a card to see its tasks with tier, model, effort and the reason for each tier. Proposal, design, tasks and spec files open in one click.
-- **Tier overrides**: change a task's tier from the board. The choice is saved to `.specsquad/decisions.jsonl` with who made it and when; pick "use policy" to undo it.
-- **Next up / Recently finished**: side bar views with the ranked queue and a feed of finished work. The status bar shows the next task.
-- **Policy editing**: `.specsquad/routing.yaml` gets inline errors. A line at the top shows how many open tasks your unsaved edit would move to another tier, and you can list them before saving.
-- **Tier subagents**: "SpecSquad: Generate Tier Subagents" writes `.claude/agents/specsquad-<tier>.md` with the model and effort from your policy.
-- **Cost report**: "SpecSquad: Show Cost Report" adds up tokens, and cost if you set prices, per tier and per task. It reads Claude Code's local subagent transcripts.
+- **Dashboard**: totals for active changes, open and done tasks, and work waiting for review, plus the task to run next with its tier and why.
+- **Board and Tasks views**: the Board shows one card per OpenSpec change in status columns. The Tasks view lists every task in one place. Both have search, a tier filter and a "Show finished" switch.
+- **Tiers at a glance**: each tier's model, effort and number of open tasks. Click a tier to filter.
+- **Change a task's tier**: pick a tier on any open task. The choice is saved to `.specsquad/decisions.jsonl` with who made it and when; pick "use rules" to undo it.
+- **Next up and Recently finished**: side bar views with the queue and a feed of finished work. The status bar shows the next task.
+- **Routing rules with a preview**: `.specsquad/routing.yaml` gets inline errors, and a line at the top shows how many open tasks your unsaved edit would move to another tier.
+- **Agents**: one Claude Code subagent per tier, with the model and effort from your rules.
+- **Usage and cost**: tokens, and cost if you set prices, per tier and per task, from Claude Code's local transcripts.
 
 Everything runs locally. SpecSquad never edits your OpenSpec files: it writes only `.specsquad/` and its own `specsquad-*` agent files.
 
+## Commands
+
+Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
+
+| Command | What it does |
+|---|---|
+| **Dashboard** | Opens the dashboard |
+| **Copy Next Task** | Copies the next task's reference, for example `add-auth#1.2` |
+| **Routing Rules** | Opens `.specsquad/routing.yaml`, creating it from the defaults if needed |
+| **Preview Rule Changes** | Lists the open tasks your unsaved rule edits would move |
+| **Set Up Agents** | Writes `.claude/agents/specsquad-<tier>.md` for every tier |
+| **Usage and Cost** | Tokens and cost per tier and per task |
+| **Refresh** | Reloads the plan |
+| **Get Started** | Opens the walkthrough |
+
 ## Getting started
 
-1. Open a folder that has an `openspec/` directory. SpecSquad activates on its own.
-2. Run **SpecSquad: Open Plan Board**.
-3. Run **SpecSquad: Open Routing Policy** to create `.specsquad/routing.yaml` from the default policy, then adjust the tiers and rules.
-4. Run **SpecSquad: Generate Tier Subagents**, and let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`) or the `specsquad next --json` CLI.
+1. Open a folder that has an `openspec/` directory. Without one, the dashboard explains what is missing, and SpecSquad starts as soon as the folder appears.
+2. Run **SpecSquad: Dashboard**.
+3. Run **SpecSquad: Routing Rules** and adjust the tiers and rules.
+4. Run **SpecSquad: Set Up Agents**, then let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`) or the `specsquad next --json` CLI.
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `specsquad.userName` | your OS user | Name stored with tier overrides |
-| `specsquad.transcriptsDir` | found automatically | Claude Code project folder for the cost report |
+| `specsquad.userName` | your OS user | Name stored when you change a task's tier |
+| `specsquad.transcriptsDir` | found automatically | Claude Code project folder for Usage and Cost |
 
 ## Workspace Trust
 
-SpecSquad reads a policy that anyone with commit access can change, and it writes files. It therefore runs only in trusted workspaces.
+SpecSquad reads rules that anyone with commit access can change, and it writes files. It therefore runs only in trusted workspaces.

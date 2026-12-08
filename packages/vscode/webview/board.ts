@@ -1,15 +1,41 @@
 /// <reference lib="dom" />
-// Webview script. Builds the board with DOM APIs and textContent only:
-// repo text never goes through innerHTML.
+// Dashboard webview. Builds the page with DOM APIs and textContent only:
+// repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
+import type { DashboardAction } from '../src/messages.js';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 const vscode = acquireVsCodeApi();
 
-type State = { expanded: string[] };
-const state: State = (vscode.getState() as State | undefined) ?? { expanded: [] };
+type View = 'board' | 'tasks';
+interface State {
+  expanded: string[];
+  view: View;
+  query: string;
+  tier: string;
+  finished: boolean;
+}
+const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
+const state: State = {
+  expanded: Array.isArray(saved.expanded) ? saved.expanded.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 300).slice(0, 500) : [],
+  view: saved.view === 'tasks' ? 'tasks' : 'board',
+  query: typeof saved.query === 'string' ? saved.query : '',
+  tier: typeof saved.tier === 'string' ? saved.tier : '',
+  finished: saved.finished === true,
+};
 const expanded = new Set(state.expanded);
 let current: BoardModel | undefined;
+
+const save = () => vscode.setState({ ...state, expanded: [...expanded] } satisfies State);
+const post = (msg: unknown) => vscode.postMessage(msg);
+const action = (id: DashboardAction) => post({ type: 'action', id });
+
+/** Ask the host for the tasks this view needs: all of them for the Tasks view, expanded cards for the Board. */
+function requestTasks(): void {
+  post(state.view === 'tasks' ? { type: 'expand', dirs: [], all: true, finished: state.finished } : { type: 'expand', dirs: [...expanded].slice(0, 500) });
+}
+
+// ---------- small DOM helpers ----------
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -18,125 +44,335 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
+function button(label: string, cls: string, onClick: () => void, title?: string): HTMLButtonElement {
+  const b = el('button', cls, label);
+  b.type = 'button';
+  if (title) b.title = title;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
 function tierClass(tier: string, tiers: string[]): string {
   const i = tiers.indexOf(tier);
   return `tier tier-${i < 0 ? 'x' : Math.min(i, 5)}`;
 }
 
-function renderTop(m: BoardModel): void {
-  const top = document.getElementById('top')!;
-  top.replaceChildren();
-  const title = el('h1', undefined, 'SpecSquad');
-  const next = el('div', 'next');
-  if (m.next) {
-    next.append(el('span', 'label', 'Next up'), el('span', 'ref', m.next.ref), el('span', undefined, m.next.text));
-    const chip = el('span', tierClass(m.next.tier, m.tiers), `${m.next.tier} · ${m.next.model}/${m.next.effort}`);
-    chip.title = `${m.next.reason}\n${m.next.queueReason}`;
-    const copy = el('button', 'link', 'Copy ref');
-    copy.addEventListener('click', () => vscode.postMessage({ type: 'copy', ref: m.next!.ref }));
-    next.append(chip, copy);
-  } else {
-    next.append(el('span', 'label', 'Nothing ready to run'));
-  }
-  const refresh = el('button', 'link', 'Refresh');
-  refresh.addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
-  top.append(title, next, refresh);
+const STATUS_LABEL: Record<string, string> = { proposed: 'Proposed', ready: 'Ready', in_progress: 'In progress', review: 'Review', done: 'Done', archived: 'Archived' };
+const STATUS_ORDER = ['in_progress', 'review', 'ready', 'proposed', 'done', 'archived'];
 
+function pct(done: number, total: number): number {
+  return total ? Math.round((done / total) * 100) : 0;
+}
+
+function progress(done: number, total: number): HTMLElement {
+  const bar = el('div', 'bar');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', String(total));
+  bar.setAttribute('aria-valuenow', String(done));
+  const fill = el('div', 'fill');
+  fill.style.width = `${pct(done, total)}%`;
+  bar.append(fill);
+  return bar;
+}
+
+// ---------- filters ----------
+
+const q = () => state.query.trim().toLowerCase();
+
+function taskMatches(card: CardModel, t: TaskModel, query: string): boolean {
+  if (!state.finished && (t.done || card.status === 'archived')) return false;
+  if (state.tier && (t.done || t.tier !== state.tier)) return false;
+  if (!query) return true;
+  return [t.ref, t.text, t.section, card.id].some((s) => s.toLowerCase().includes(query));
+}
+
+function cardMatches(card: CardModel, query: string): boolean {
+  if (card.status === 'archived' && !state.finished) return false;
+  if (state.tier && !card.tierCounts[state.tier]) return false;
+  if (!query) return true;
+  if (card.id.toLowerCase().includes(query) || card.tags.some((t) => t.toLowerCase().includes(query))) return true;
+  return card.tasks.some((t) => [t.ref, t.text].some((s) => s.toLowerCase().includes(query)));
+}
+
+// ---------- header, banners, overview ----------
+
+function renderHeader(m: BoardModel): HTMLElement {
+  const header = el('header', 'top');
+  const brand = el('div', 'brand');
+  brand.append(el('h1', undefined, 'SpecSquad'));
+  if (m.project) brand.append(el('span', 'project', m.project));
+  header.append(brand);
+  if (m.state === 'ok') {
+    const actions = el('div', 'actions');
+    actions.append(
+      button('Routing rules', 'btn secondary', () => action('routingRules'), 'Edit the tiers and rules in .specsquad/routing.yaml'),
+      button('Set up agents', 'btn secondary', () => action('setUpAgents'), 'Write one Claude Code subagent per tier'),
+      button('Usage & cost', 'btn secondary', () => action('usage'), 'Tokens and cost per tier and task'),
+      button('↻', 'btn icon', () => post({ type: 'refresh' }), 'Refresh'),
+    );
+    header.append(actions);
+  }
+  return header;
+}
+
+function renderBanners(m: BoardModel): HTMLElement[] {
+  const out: HTMLElement[] = [];
   if (m.error) {
     const err = el('div', 'banner error');
-    err.append(el('strong', undefined, 'Cannot update the board: '), el('pre', undefined, m.error));
-    top.append(err);
+    err.append(el('strong', undefined, 'SpecSquad could not read the plan. Showing the last good version.'), el('pre', undefined, m.error));
+    out.push(err);
   }
-  if (m.policySource === 'builtin') top.append(el('div', 'banner info', 'No .specsquad/routing.yaml: using the built-in default policy.'));
+  if (m.state === 'ok' && m.policySource === 'builtin') {
+    const info = el('div', 'banner info');
+    info.append(el('span', undefined, 'Using the default routing rules. Create your own to choose models and effort per tier.'), button('Create routing rules', 'btn link', () => action('routingRules')));
+    out.push(info);
+  }
   if (m.warnings.length) {
     const det = el('details', 'banner warn');
-    det.append(el('summary', undefined, `${m.warnings.length} warning(s)`));
+    det.append(el('summary', undefined, `${m.warnings.length} warning${m.warnings.length === 1 ? '' : 's'} while reading the plan`));
     const ul = el('ul');
     for (const w of m.warnings) ul.append(el('li', undefined, w));
     det.append(ul);
-    top.append(det);
+    out.push(det);
   }
+  return out;
 }
 
-function renderTask(card: CardModel, t: TaskModel, tiers: string[]): HTMLElement {
-  const li = el('li', `task${t.done ? ' done' : ''}${t.next ? ' is-next' : ''}`);
-  li.append(el('span', 'check', t.done ? '✓' : '○'));
-  const num = el('button', 'link num', t.number || '–');
-  num.title = 'Open in tasks.md';
-  num.addEventListener('click', () => vscode.postMessage({ type: 'open', dir: card.dir, file: 'tasks', line: t.line }));
-  li.append(num, el('span', 'text', t.text));
+function stat(label: string, value: string, sub?: string, extra?: HTMLElement): HTMLElement {
+  const box = el('div', 'stat');
+  box.append(el('div', 'stat-label', label), el('div', 'stat-value', value));
+  if (sub) box.append(el('div', 'stat-sub', sub));
+  if (extra) box.append(extra);
+  return box;
+}
+
+function renderStats(m: BoardModel): HTMLElement {
+  const s = m.summary;
+  const row = el('section', 'stats');
+  row.setAttribute('aria-label', 'Summary');
+  row.append(
+    stat('Active changes', String(s.activeChanges), `${s.inProgress} in progress`),
+    stat('Open tasks', String(s.openTasks), `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
+    stat('Done', `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} tasks`, progress(s.doneTasks, s.totalTasks)),
+    stat('In review', String(s.inReview), s.inReview ? 'waiting for a passing review' : 'nothing waiting'),
+  );
+  return row;
+}
+
+function renderNext(m: BoardModel): HTMLElement {
+  const box = el('section', 'next');
+  box.setAttribute('aria-label', 'Next up');
+  const head = el('div', 'next-head');
+  head.append(el('span', 'eyebrow', 'Next up'));
+  box.append(head);
+  const n = m.next;
+  if (!n) {
+    box.append(el('p', 'muted', 'Nothing is ready to run. Add tasks to a change, or finish a review.'));
+    return box;
+  }
+  head.append(el('span', 'ref', n.ref));
+  box.append(el('div', 'next-text', n.text));
+  const route = el('div', 'route');
+  route.append(el('span', tierClass(n.tier, m.tiers), n.tier), el('span', 'muted', `${n.model} · effort ${n.effort}`));
+  box.append(route);
+  const why = el('dl', 'why');
+  why.append(el('dt', undefined, 'Why this tier'), el('dd', undefined, n.reason), el('dt', undefined, 'Why now'), el('dd', undefined, n.queueReason));
+  box.append(why);
+  const actions = el('div', 'next-actions');
+  actions.append(button('Copy task', 'btn primary', () => post({ type: 'copy', ref: n.ref }), 'Copy the task reference to paste into Claude Code'));
+  if (n.dir) actions.append(button('Open in tasks.md', 'btn secondary', () => post({ type: 'open', dir: n.dir, file: 'tasks', line: n.line })));
+  box.append(actions);
+  return box;
+}
+
+function renderTiers(m: BoardModel): HTMLElement {
+  const box = el('section', 'tiers');
+  box.setAttribute('aria-label', 'Tiers');
+  const head = el('div', 'section-head');
+  head.append(el('span', 'eyebrow', 'Tiers'), el('span', 'muted', 'click to filter'));
+  box.append(head);
+  const list = el('div', 'tier-list');
+  for (const t of m.tierInfo) {
+    const open = m.summary.byTier[t.name] ?? 0;
+    const active = state.tier === t.name;
+    const b = button('', `tier-item${active ? ' active' : ''}`, () => {
+      state.tier = active ? '' : t.name;
+      save();
+      render();
+    });
+    b.setAttribute('aria-pressed', String(active));
+    b.title = t.description ? `${t.description}\n${t.model}, effort ${t.effort}` : `${t.model}, effort ${t.effort}`;
+    b.append(el('span', tierClass(t.name, m.tiers), t.name), el('span', 'tier-model', `${t.model} · ${t.effort}`), el('span', 'tier-count', `${open} open`));
+    list.append(b);
+  }
+  box.append(list);
+  return box;
+}
+
+// ---------- toolbar ----------
+
+function renderToolbar(m: BoardModel): HTMLElement {
+  const bar = el('nav', 'toolbar');
+  const tabs = el('div', 'tabs');
+  tabs.setAttribute('role', 'tablist');
+  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks']] as const) {
+    const t = button(label, `tab${state.view === view ? ' active' : ''}`, () => {
+      if (state.view === view) return;
+      state.view = view;
+      save();
+      requestTasks();
+      render();
+    });
+    t.setAttribute('role', 'tab');
+    t.setAttribute('aria-selected', String(state.view === view));
+    tabs.append(t);
+  }
+
+  const search = el('input', 'search');
+  search.id = 'search';
+  search.type = 'search';
+  search.placeholder = state.view === 'tasks' ? 'Search tasks, refs, changes…' : 'Search changes and tasks…';
+  search.setAttribute('aria-label', 'Search');
+  search.value = state.query;
+  search.addEventListener('input', () => {
+    state.query = search.value;
+    save();
+    renderView();
+  });
+
+  const tier = el('select', 'filter');
+  tier.setAttribute('aria-label', 'Filter by tier');
+  const all = el('option', undefined, 'All tiers');
+  all.value = '';
+  tier.append(all);
+  for (const t of m.tiers) {
+    const o = el('option', undefined, t);
+    o.value = t;
+    o.selected = t === state.tier;
+    tier.append(o);
+  }
+  tier.addEventListener('change', () => {
+    state.tier = tier.value;
+    save();
+    render();
+  });
+
+  const finished = el('label', 'toggle');
+  const box = el('input');
+  box.type = 'checkbox';
+  box.checked = state.finished;
+  box.addEventListener('change', () => {
+    state.finished = box.checked;
+    save();
+    if (state.view === 'tasks') requestTasks(); // archived tasks are only sent when asked for
+    renderView();
+  });
+  finished.append(box, el('span', undefined, 'Show finished'));
+
+  bar.append(tabs, search, tier, finished);
+  if (state.query || state.tier) {
+    bar.append(
+      button('Clear filters', 'btn link', () => {
+        state.query = '';
+        state.tier = '';
+        save();
+        render();
+      }),
+    );
+  }
+  return bar;
+}
+
+// ---------- shared task row pieces ----------
+
+function tierControl(card: CardModel, t: TaskModel, tiers: string[]): HTMLElement {
   const why = `${t.model}, effort ${t.effort}\n${t.source}: ${t.reason}`;
   if (t.done || card.status === 'archived') {
     const chip = el('span', tierClass(t.tier, tiers), t.tier);
     chip.title = why;
-    li.append(chip);
-  } else {
-    // Tier override: pick a tier, or go back to what the policy decides.
-    const select = el('select', tierClass(t.tier, tiers));
-    select.title = why;
-    select.setAttribute('aria-label', `Tier for ${t.ref}`);
-    for (const tier of tiers) {
-      const opt = el('option', undefined, tier);
-      opt.value = tier;
-      opt.selected = tier === t.tier;
-      select.append(opt);
-    }
-    if (t.source === 'override') {
-      const opt = el('option', undefined, '↺ use policy');
-      opt.value = '';
-      select.append(opt);
-    }
-    select.addEventListener('change', () => {
-      select.disabled = true;
-      vscode.postMessage({ type: 'override', key: t.key, tier: select.value || null });
-    });
-    li.append(select);
+    return chip;
   }
-  if (t.source === 'override' || t.source === 'hint') {
-    const src = el('span', 'source', t.source);
-    if (t.overriddenBy) src.title = `by ${t.overriddenBy}${t.overriddenAt ? ` at ${t.overriddenAt}` : ''}`;
-    li.append(src);
+  // Tier override: pick a tier, or go back to what the policy decides.
+  const select = el('select', tierClass(t.tier, tiers));
+  select.title = `${why}\nChange to override the tier for this task.`;
+  select.setAttribute('aria-label', `Tier for ${t.ref}`);
+  for (const tier of tiers) {
+    const opt = el('option', undefined, tier);
+    opt.value = tier;
+    opt.selected = tier === t.tier;
+    select.append(opt);
   }
+  if (t.source === 'override') {
+    const opt = el('option', undefined, '↺ use rules');
+    opt.value = '';
+    select.append(opt);
+  }
+  select.addEventListener('change', () => {
+    select.disabled = true;
+    post({ type: 'override', key: t.key, tier: select.value || null });
+  });
+  return select;
+}
+
+function sourceBadge(t: TaskModel): HTMLElement | undefined {
+  if (t.source !== 'override' && t.source !== 'hint') return undefined;
+  const src = el('span', `source source-${t.source}`, t.source === 'override' ? 'pinned' : 'hint');
+  src.title = t.source === 'override' ? `Tier pinned${t.overriddenBy ? ` by ${t.overriddenBy}` : ''}${t.overriddenAt ? ` at ${t.overriddenAt}` : ''}` : 'Tier set by a [tier:x] hint in the task text';
+  return src;
+}
+
+function taskNumber(card: CardModel, t: TaskModel): HTMLElement {
+  return button(t.number || '–', 'link num', () => post({ type: 'open', dir: card.dir, file: 'tasks', line: t.line }), 'Open in tasks.md');
+}
+
+function fileLinks(card: CardModel): HTMLElement {
+  const files = el('div', 'files');
+  for (const f of card.files) {
+    files.append(button(f.label, 'chip-link', () => post({ type: 'open', dir: card.dir, file: f.kind, ...(f.capability ? { capability: f.capability } : {}) })));
+  }
+  return files;
+}
+
+// ---------- Board view ----------
+
+function renderTaskItem(card: CardModel, t: TaskModel, tiers: string[], nextRef?: string): HTMLElement {
+  const li = el('li', `task${t.done ? ' done' : ''}${t.ref === nextRef ? ' is-next' : ''}`);
+  li.append(el('span', 'check', t.done ? '✓' : '○'), taskNumber(card, t), el('span', 'text', t.text));
+  const badge = sourceBadge(t);
+  if (badge) li.append(badge);
+  li.append(tierControl(card, t, tiers));
   return li;
 }
 
-function renderCard(card: CardModel, tiers: string[]): HTMLElement {
-  const box = el('article', 'card');
-  box.dataset.dir = card.dir;
+function renderCard(card: CardModel, m: BoardModel): HTMLElement {
+  const open = expanded.has(card.dir);
+  const isNext = m.next?.changeId === card.id && card.status !== 'archived';
+  const box = el('article', `card${isNext ? ' has-next' : ''}`);
   const head = el('button', 'card-head');
-  head.setAttribute('aria-expanded', String(expanded.has(card.dir)));
-  head.append(el('span', 'card-title', card.id));
+  head.type = 'button';
+  head.setAttribute('aria-expanded', String(open));
+  head.append(el('span', 'caret', open ? '▾' : '▸'), el('span', 'card-title', card.id));
   if (card.total) head.append(el('span', 'count', `${card.done}/${card.total}`));
   head.addEventListener('click', () => {
-    if (expanded.has(card.dir)) expanded.delete(card.dir);
+    if (open) expanded.delete(card.dir);
     else expanded.add(card.dir);
-    vscode.setState({ expanded: [...expanded] } satisfies State);
-    vscode.postMessage({ type: 'expand', dirs: [...expanded] });
-    render();
+    save();
+    requestTasks();
+    renderView();
   });
   box.append(head);
+  if (card.total) box.append(progress(card.done, card.total));
 
-  if (card.total) {
-    const bar = el('div', 'bar');
-    const fill = el('div', 'fill');
-    fill.style.width = `${Math.round((card.done / card.total) * 100)}%`;
-    bar.append(fill);
-    box.append(bar);
-  }
   const meta = el('div', 'meta');
-  for (const tag of card.tags) meta.append(el('span', 'tag', tag));
-  for (const [tier, n] of Object.entries(card.tierCounts)) meta.append(el('span', tierClass(tier, tiers), `${n} ${tier}`));
+  if (isNext) meta.append(el('span', 'badge next-badge', 'next up'));
+  for (const tier of m.tiers) if (card.tierCounts[tier]) meta.append(el('span', tierClass(tier, m.tiers), `${card.tierCounts[tier]} ${tier}`));
+  for (const tag of card.tags) meta.append(el('span', 'tag', `#${tag}`));
   if (card.archivedAt) meta.append(el('span', 'date', card.archivedAt));
   if (meta.childElementCount) box.append(meta);
 
-  if (expanded.has(card.dir)) {
-    const files = el('div', 'files');
-    for (const f of card.files) {
-      const b = el('button', 'link', f.label);
-      b.addEventListener('click', () => vscode.postMessage({ type: 'open', dir: card.dir, file: f.kind, ...(f.capability ? { capability: f.capability } : {}) }));
-      files.append(b);
-    }
-    box.append(files);
+  if (open) {
+    box.append(fileLinks(card));
     let section = '';
     let list: HTMLElement | undefined;
     for (const t of card.tasks) {
@@ -146,38 +382,171 @@ function renderCard(card: CardModel, tiers: string[]): HTMLElement {
         list = el('ul', 'tasks');
         box.append(list);
       }
-      list.append(renderTask(card, t, tiers));
+      list.append(renderTaskItem(card, t, m.tiers, m.next?.ref));
     }
     if (!card.tasksLoaded && card.total) box.append(el('div', 'empty', 'Loading tasks…'));
-    else if (!card.tasks.length) box.append(el('div', 'empty', 'No tasks yet.'));
+    else if (!card.total) box.append(el('div', 'empty', 'No tasks yet. Add them to tasks.md.'));
   }
   return box;
 }
 
-function render(): void {
-  if (!current) return;
-  renderTop(current);
-  const board = document.getElementById('board')!;
-  board.replaceChildren();
-  for (const col of current.columns) {
+function renderBoard(m: BoardModel): HTMLElement {
+  const columns = m.columns.filter((c) => c.status !== 'archived' || state.finished);
+  const query = q();
+  const filtering = !!(query || state.tier);
+  const board = el('div', 'board');
+  board.style.gridTemplateColumns = `repeat(${columns.length}, minmax(240px, 1fr))`;
+  for (const col of columns) {
+    const cards = col.cards.filter((c) => cardMatches(c, query));
     const section = el('section', `column col-${col.status}`);
+    section.setAttribute('aria-label', col.label);
     const h = el('h2');
-    h.append(el('span', undefined, col.label), el('span', 'count', String(col.cards.length + col.hidden)));
+    h.append(el('span', 'dot'), el('span', undefined, col.label), el('span', 'count', String(cards.length + (filtering ? 0 : col.hidden))));
     section.append(h);
-    for (const card of col.cards) section.append(renderCard(card, current.tiers));
-    if (col.hidden) section.append(el('div', 'empty', `+${col.hidden} older`));
-    if (!col.cards.length) section.append(el('div', 'empty', '—'));
+    for (const card of cards) section.append(renderCard(card, m));
+    if (col.hidden && !filtering) section.append(el('div', 'empty', `+${col.hidden} older not shown`));
+    if (!cards.length) section.append(el('div', 'empty', filtering ? 'No matches' : emptyText(col.status)));
     board.append(section);
+  }
+  return board;
+}
+
+function emptyText(status: string): string {
+  switch (status) {
+    case 'proposed':
+      return 'No proposals without tasks';
+    case 'ready':
+      return 'Nothing waiting to start';
+    case 'in_progress':
+      return 'Nothing in progress';
+    case 'review':
+      return 'Nothing waiting for review';
+    case 'done':
+      return 'Nothing finished yet';
+    default:
+      return 'Nothing archived';
+  }
+}
+
+// ---------- Tasks view ----------
+
+function renderTasks(m: BoardModel): HTMLElement {
+  const wrap = el('div', 'task-list');
+  const cards = m.columns.flatMap((c) => c.cards).sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
+  const query = q();
+  const nextRef = m.next?.ref;
+  let shown = 0;
+  let loading = false;
+  for (const card of cards) {
+    if (card.status === 'archived' && !state.finished) continue;
+    if (!card.tasksLoaded) {
+      loading ||= card.total > 0;
+      continue;
+    }
+    const tasks = card.tasks.filter((t) => taskMatches(card, t, query));
+    if (!tasks.length) continue;
+    shown += tasks.length;
+    const group = el('section', 'group');
+    const head = el('div', 'group-head');
+    head.append(el('span', 'group-title', card.id), el('span', `status status-${card.status}`, STATUS_LABEL[card.status] ?? card.status), el('span', 'count', `${card.done}/${card.total} done`));
+    head.append(fileLinks(card));
+    group.append(head);
+    const table = el('table', 'tasks-table');
+    const tbody = el('tbody');
+    for (const t of tasks) {
+      const tr = el('tr', `${t.done ? 'done' : ''}${t.ref === nextRef ? ' is-next' : ''}`);
+      const c1 = el('td', 'c-check', t.done ? '✓' : '○');
+      const c2 = el('td', 'c-num');
+      c2.append(taskNumber(card, t));
+      const c3 = el('td', 'c-text');
+      c3.append(el('div', 'text', t.text));
+      if (t.section) c3.append(el('div', 'sub', t.section));
+      const c4 = el('td', 'c-route');
+      const badge = sourceBadge(t);
+      if (badge) c4.append(badge);
+      c4.append(tierControl(card, t, m.tiers));
+      const c5 = el('td', 'c-model muted', `${t.model} · ${t.effort}`);
+      tr.append(c1, c2, c3, c4, c5);
+      if (t.ref === nextRef) c3.prepend(el('span', 'badge next-badge', 'next up'));
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    group.append(table);
+    wrap.append(group);
+  }
+  if (m.truncated) wrap.append(el('div', 'empty', 'This plan has too many tasks to list at once. Search or filter by tier, or open a change on the Board.'));
+  else if (loading) wrap.append(el('div', 'empty', 'Loading tasks…'));
+  else if (!shown) wrap.append(el('div', 'empty big', query || state.tier ? 'No tasks match these filters.' : state.finished ? 'No tasks yet.' : 'No open tasks. Turn on "Show finished" to see done work.'));
+  return wrap;
+}
+
+// ---------- getting started ----------
+
+function renderWelcome(): HTMLElement {
+  const box = el('section', 'welcome');
+  box.append(el('h2', undefined, 'No OpenSpec plan in this folder'));
+  box.append(el('p', undefined, 'SpecSquad reads the openspec/ folder of an OpenSpec project, shows every change and task, and routes each task to a model and effort level from your routing rules.'));
+  const steps = el('ol');
+  steps.append(
+    el('li', undefined, 'Open a folder that contains an openspec/ directory, or'),
+    el('li', undefined, 'create one in this folder with the OpenSpec CLI: openspec init'),
+  );
+  box.append(steps);
+  box.append(el('p', 'muted', 'SpecSquad picks the plan up as soon as openspec/ appears.'));
+  const actions = el('div', 'next-actions');
+  actions.append(button('Open Folder…', 'btn primary', () => action('openFolder')), button('Get Started', 'btn secondary', () => action('getStarted')));
+  box.append(actions);
+  return box;
+}
+
+// ---------- render ----------
+
+function renderView(): void {
+  const view = document.getElementById('view');
+  if (!view || !current) return;
+  view.replaceChildren(state.view === 'tasks' ? renderTasks(current) : renderBoard(current));
+}
+
+function render(): void {
+  const app = document.getElementById('app');
+  if (!app || !current) return;
+  const m = current;
+  // Keep typing in the search box across re-renders.
+  const active = document.activeElement as HTMLInputElement | null;
+  const searchFocus = active?.id === 'search' ? [active.selectionStart, active.selectionEnd] : undefined;
+
+  const parts: HTMLElement[] = [renderHeader(m), ...renderBanners(m)];
+  if (m.state === 'no-openspec') {
+    parts.push(renderWelcome());
+  } else {
+    const overview = el('div', 'overview');
+    const left = el('div', 'overview-main');
+    left.append(renderStats(m), renderTiers(m));
+    overview.append(left, renderNext(m));
+    const view = el('main', 'view');
+    view.id = 'view';
+    parts.push(overview, renderToolbar(m), view);
+  }
+  app.replaceChildren(...parts);
+  renderView();
+
+  if (searchFocus) {
+    const s = document.getElementById('search') as HTMLInputElement | null;
+    s?.focus();
+    s?.setSelectionRange(searchFocus[0] ?? null, searchFocus[1] ?? null);
   }
 }
 
 window.addEventListener('message', (e: MessageEvent) => {
   const data = e.data as { type?: string; model?: BoardModel };
   if (data?.type === 'model' && data.model) {
+    const wasWaiting = current?.state === 'no-openspec';
     current = data.model;
+    // The plan just appeared: ask again for the tasks this view needs.
+    if (wasWaiting && current.state === 'ok') requestTasks();
     render();
   }
 });
 
-vscode.postMessage({ type: 'expand', dirs: [...expanded] });
-vscode.postMessage({ type: 'ready' });
+requestTasks();
+post({ type: 'ready' });

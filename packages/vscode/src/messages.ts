@@ -10,10 +10,18 @@ export type WebviewMessage =
   | { type: 'refresh' }
   | { type: 'open'; dir: string; file: FileKind; capability?: string; line?: number }
   | { type: 'copy'; ref: string }
-  | { type: 'expand'; dirs: string[] }
-  | { type: 'override'; key: string; tier: string | null };
+  | { type: 'expand'; dirs: string[]; all?: boolean; finished?: boolean }
+  | { type: 'override'; key: string; tier: string | null }
+  | { type: 'action'; id: DashboardAction };
 
 export const MAX_EXPANDED = 500;
+
+/**
+ * Toolbar buttons the dashboard may trigger. Each maps to a fixed command in the host;
+ * the webview never names a command itself.
+ */
+export const DASHBOARD_ACTIONS = ['routingRules', 'setUpAgents', 'usage', 'openFolder', 'getStarted'] as const;
+export type DashboardAction = (typeof DASHBOARD_ACTIONS)[number];
 
 const FILE_KINDS: readonly FileKind[] = ['proposal', 'design', 'tasks', 'spec'];
 const isStr = (v: unknown, max = 300): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
@@ -42,7 +50,13 @@ export function parseMessage(raw: unknown): WebviewMessage | undefined {
       return isStr(m.ref, 250) ? { type: 'copy', ref: m.ref } : undefined;
     case 'expand':
       if (!Array.isArray(m.dirs) || m.dirs.length > MAX_EXPANDED || !m.dirs.every((d) => isStr(d))) return undefined;
-      return { type: 'expand', dirs: [...new Set(m.dirs as string[])] };
+      if (m.all !== undefined && typeof m.all !== 'boolean') return undefined;
+      if (m.finished !== undefined && typeof m.finished !== 'boolean') return undefined;
+      return { type: 'expand', dirs: [...new Set(m.dirs as string[])], ...(m.all ? { all: true } : {}), ...(m.all && m.finished ? { finished: true } : {}) };
+    case 'action': {
+      const id = m.id; // read once: what is checked is what is returned
+      return (DASHBOARD_ACTIONS as readonly unknown[]).includes(id) ? { type: 'action', id: id as DashboardAction } : undefined;
+    }
     case 'override':
       if (!isStr(m.key, 250)) return undefined;
       if (m.tier !== null && !(isStr(m.tier, 32) && /^[a-z][a-z0-9-]{0,31}$/.test(m.tier))) return undefined;

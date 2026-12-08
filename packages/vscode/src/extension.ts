@@ -1,19 +1,27 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
 import os from 'node:os';
-import { ProjectStore, appendDecision, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
+import { ProjectStore, appendDecision, cleanName, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
 import { toBoardModel, type BoardModel } from './model.js';
-import { BoardPanel } from './board.js';
+import { BoardPanel, type BoardHost } from './board.js';
+import type { DashboardAction } from './messages.js';
 import { NextUpProvider, RecentProvider } from './trees.js';
 import { registerPolicyEditor, showUsageReport } from './policyEditor.js';
 
 const DEBOUNCE_MS = 250;
+const WALKTHROUGH = 'getaxtools.specsquad-vscode#specsquad.start';
+
+/** What exists once a folder with openspec/ is loaded. */
+interface Session {
+  folder: vscode.WorkspaceFolder;
+  root: string;
+  store: ProjectStore;
+  model: BoardModel;
+  reload(): Promise<void>;
+  showDryRun(): Promise<void>;
+}
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const folder = await findOpenSpecFolder();
-  if (!folder) return;
-  const root = folder.uri.fsPath;
-  const store = new ProjectStore(root);
   const output = vscode.window.createOutputChannel('SpecSquad');
   context.subscriptions.push(output);
 
@@ -27,126 +35,186 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (pick) output.show(true);
   };
 
-  let model: BoardModel = toBoardModel(undefined);
-  const nextUp = new NextUpProvider(root);
+  const nextUp = new NextUpProvider();
   const recent = new RecentProvider();
   const status = vscode.window.createStatusBarItem('specsquad.status', vscode.StatusBarAlignment.Left, 50);
   status.name = 'SpecSquad';
   status.command = 'specsquad.openBoard';
-  status.show();
+
+  let session: Session | undefined;
 
   const publish = () => {
-    model = toBoardModel(store.project, store.error, { expanded: new Set() });
+    if (!session) return;
+    const { store } = session;
+    session.model = toBoardModel(store.project, store.error, { expanded: new Set() });
     nextUp.update(store.project);
     recent.update(store.project);
     BoardPanel.current?.update();
-    renderStatus(status, model, store.error);
+    renderStatus(status, session.model, store.error);
     if (store.error) output.appendLine(`[${new Date().toLocaleTimeString()}] ${store.error.message}`);
   };
 
-  const fullReload = async () => {
-    try {
-      await store.load();
-    } catch (e) {
-      output.appendLine(`load failed: ${(e as Error).message}`);
-    }
-    publish();
-  };
-
-  // Batch file events: re-read only touched change folders / policy / decisions.
-  const pending = new Set<string>();
-  let timer: NodeJS.Timeout | undefined;
-  const onFs = (uri: vscode.Uri) => {
-    pending.add(path.relative(root, uri.fsPath).split(path.sep).join('/'));
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const batch = [...pending];
-      pending.clear();
+  const start = async (folder: vscode.WorkspaceFolder) => {
+    if (session) return;
+    const root = folder.uri.fsPath;
+    const store = new ProjectStore(root);
+    const policy = registerPolicyEditor(root, store, output);
+    const reload = async () => {
       try {
-        await store.applyChanges(batch);
+        await store.load();
       } catch (e) {
-        output.appendLine(`update failed: ${(e as Error).message}`);
+        output.appendLine(`load failed: ${(e as Error).message}`);
       }
       publish();
-    }, DEBOUNCE_MS);
+    };
+    session = { folder, root, store, model: toBoardModel(undefined), reload, showDryRun: policy.showDryRun };
+
+    // Batch file events: re-read only touched change folders / policy / decisions.
+    const pending = new Set<string>();
+    let timer: NodeJS.Timeout | undefined;
+    const onFs = (uri: vscode.Uri) => {
+      pending.add(path.relative(root, uri.fsPath).split(path.sep).join('/'));
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const batch = [...pending];
+        pending.clear();
+        try {
+          await store.applyChanges(batch);
+        } catch (e) {
+          output.appendLine(`update failed: ${(e as Error).message}`);
+        }
+        publish();
+      }, DEBOUNCE_MS);
+    };
+    for (const glob of ['openspec/changes/**', '.specsquad/*']) {
+      const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob));
+      w.onDidCreate(onFs);
+      w.onDidChange(onFs);
+      w.onDidDelete(onFs);
+      context.subscriptions.push(w);
+    }
+    context.subscriptions.push(policy.disposable, { dispose: () => clearTimeout(timer) });
+    await vscode.commands.executeCommand('setContext', 'specsquad.active', true);
+    status.show();
+    await reload();
   };
-  for (const glob of ['openspec/changes/**', '.specsquad/*']) {
-    const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob));
-    w.onDidCreate(onFs);
-    w.onDidChange(onFs);
-    w.onDidDelete(onFs);
-    context.subscriptions.push(w);
-  }
+
+  /** Commands other than the dashboard need a loaded plan; say so instead of failing silently. */
+  const withSession = (run: (s: Session) => unknown) => async () => {
+    if (session) return run(session);
+    const pick = await vscode.window.showInformationMessage('SpecSquad needs a folder with an openspec/ directory.', 'Open Dashboard', 'Get Started');
+    if (pick === 'Open Dashboard') openDashboard();
+    if (pick === 'Get Started') getStarted();
+  };
+
+  const getStarted = () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
+
+  const actions: Record<DashboardAction, () => unknown> = {
+    routingRules: () => vscode.commands.executeCommand('specsquad.openPolicy'),
+    setUpAgents: () => vscode.commands.executeCommand('specsquad.generateAgents'),
+    usage: () => vscode.commands.executeCommand('specsquad.showReport'),
+    openFolder: () => vscode.commands.executeCommand('workbench.action.files.openFolder'),
+    getStarted,
+  };
+
+  const host: BoardHost = {
+    root: () => session?.root,
+    projectName: () => session?.folder.name ?? vscode.workspace.workspaceFolders?.[0]?.name ?? '',
+    project: () => session?.store.project,
+    error: () => session?.store.error,
+    refresh: async () => session?.reload(),
+    runAction: async (id) => {
+      await actions[id]();
+    },
+    setOverride: async (taskKey, changeId, tier) => {
+      if (!session) return;
+      try {
+        const by = userName();
+        await appendDecision(session.root, tier ? { by, kind: 'override', taskKey, changeId, tier } : { by, kind: 'clear', taskKey, changeId });
+        await session.store.applyChanges([DECISIONS_PATH]);
+      } catch (e) {
+        await reportError('could not save the override', e as Error);
+      }
+      publish();
+    },
+  };
+  const openDashboard = () => BoardPanel.show(context.extensionUri, host);
 
   context.subscriptions.push(
     status,
-    { dispose: () => clearTimeout(timer) },
     vscode.window.registerTreeDataProvider('specsquad.next', nextUp),
     vscode.window.registerTreeDataProvider('specsquad.recent', recent),
-    vscode.commands.registerCommand('specsquad.openBoard', () =>
-      BoardPanel.show(context.extensionUri, {
-        root,
-        project: () => store.project,
-        error: () => store.error,
-        refresh: fullReload,
-        setOverride: async (taskKey, changeId, tier) => {
-          try {
-            const by = userName();
-            await appendDecision(root, tier ? { by, kind: 'override', taskKey, changeId, tier } : { by, kind: 'clear', taskKey, changeId });
-            await store.applyChanges([DECISIONS_PATH]);
-          } catch (e) {
-            await reportError('could not save the override', e as Error);
-          }
-          publish();
-        },
+    vscode.commands.registerCommand('specsquad.openBoard', openDashboard),
+    vscode.commands.registerCommand('specsquad.getStarted', getStarted),
+    vscode.commands.registerCommand('specsquad.refresh', withSession((s) => s.reload())),
+    vscode.commands.registerCommand('specsquad.showDryRun', withSession((s) => s.showDryRun())),
+    vscode.commands.registerCommand('specsquad.showReport', withSession((s) => showUsageReport(s.root, s.store, reportError))),
+    vscode.commands.registerCommand(
+      'specsquad.copyNext',
+      withSession(async (s) => {
+        if (!s.model.next) return vscode.window.showInformationMessage('SpecSquad: nothing is ready to run.');
+        await vscode.env.clipboard.writeText(s.model.next.ref);
+        vscode.window.setStatusBarMessage(`Copied ${s.model.next.ref}`, 2000);
       }),
     ),
-    vscode.commands.registerCommand('specsquad.showReport', () => showUsageReport(root, store, reportError)),
-    registerPolicyEditor(root, store, output),
-    vscode.commands.registerCommand('specsquad.refresh', fullReload),
-    vscode.commands.registerCommand('specsquad.copyNext', async () => {
-      if (!model.next) return vscode.window.showInformationMessage('SpecSquad: nothing ready to run.');
-      await vscode.env.clipboard.writeText(model.next.ref);
-      vscode.window.setStatusBarMessage(`Copied ${model.next.ref}`, 2000);
-    }),
-    vscode.commands.registerCommand('specsquad.openPolicy', async () => {
-      const uri = vscode.Uri.joinPath(folder.uri, ...POLICY_PATH.split('/'));
-      try {
-        await vscode.workspace.fs.stat(uri);
-      } catch {
-        const pick = await vscode.window.showInformationMessage(`No ${POLICY_PATH} yet. Create one from the default policy?`, 'Create', 'Cancel');
-        if (pick !== 'Create') return;
-        await safeWriteFile(root, POLICY_PATH, DEFAULT_POLICY_YAML);
-      }
-      await vscode.window.showTextDocument(uri);
-    }),
-    vscode.commands.registerCommand('specsquad.generateAgents', async () => {
-      const r = await loadPolicy(root);
-      if (!r.policy) return reportError('routing policy is invalid', new PolicyError(r.issues));
-      const plan = await generateAgents(root, r.policy, { dryRun: true });
-      if (!plan.written.length && !plan.removed.length) return vscode.window.showInformationMessage('SpecSquad: tier subagents are up to date.');
-      const detail = [...plan.written.map((f) => `write  ${f}`), ...plan.removed.map((f) => `remove ${f}`)].join('\n');
-      const pick = await vscode.window.showInformationMessage('Update SpecSquad tier subagents?', { modal: true, detail }, 'Update');
-      if (pick !== 'Update') return;
-      try {
-        const done = await generateAgents(root, r.policy);
-        vscode.window.showInformationMessage(`SpecSquad: wrote ${done.written.length}, removed ${done.removed.length} subagent file(s).`);
-      } catch (e) {
-        reportError('could not update tier subagents', e as Error);
-      }
-    }),
+    vscode.commands.registerCommand(
+      'specsquad.openPolicy',
+      withSession(async (s) => {
+        const uri = vscode.Uri.joinPath(s.folder.uri, ...POLICY_PATH.split('/'));
+        try {
+          await vscode.workspace.fs.stat(uri);
+        } catch {
+          const pick = await vscode.window.showInformationMessage(`No ${POLICY_PATH} yet. Create it from the default rules?`, 'Create', 'Cancel');
+          if (pick !== 'Create') return;
+          await safeWriteFile(s.root, POLICY_PATH, DEFAULT_POLICY_YAML);
+        }
+        await vscode.window.showTextDocument(uri);
+      }),
+    ),
+    vscode.commands.registerCommand(
+      'specsquad.generateAgents',
+      withSession(async (s) => {
+        const r = await loadPolicy(s.root);
+        if (!r.policy) return reportError('the routing rules are invalid', new PolicyError(r.issues));
+        const plan = await generateAgents(s.root, r.policy, { dryRun: true });
+        if (!plan.written.length && !plan.removed.length) return vscode.window.showInformationMessage('SpecSquad: the agents are up to date.');
+        const detail = [...plan.written.map((f) => `write  ${f}`), ...plan.removed.map((f) => `remove ${f}`)].join('\n');
+        const pick = await vscode.window.showInformationMessage('Set up SpecSquad agents?', { modal: true, detail }, 'Write files');
+        if (pick !== 'Write files') return;
+        try {
+          const done = await generateAgents(s.root, r.policy);
+          vscode.window.showInformationMessage(`SpecSquad: wrote ${done.written.length}, removed ${done.removed.length} agent file(s).`);
+        } catch (e) {
+          reportError('could not write the agents', e as Error);
+        }
+      }),
+    ),
     vscode.commands.registerCommand('specsquad.openTask', async (relFile: unknown, line: unknown) => {
       // Callable by anyone (command URIs, other extensions): only open tasks.md of a change the store knows.
-      if (typeof relFile !== 'string') return;
-      const change = store.project?.changes.find((c) => `${c.dir}/tasks.md` === relFile && c.total > 0);
+      if (!session || typeof relFile !== 'string') return;
+      const change = session.store.project?.changes.find((c) => `${c.dir}/tasks.md` === relFile && c.total > 0);
       if (!change) return;
-      const doc = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(folder.uri, ...change.dir.split('/'), 'tasks.md'));
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(session.folder.uri, ...change.dir.split('/'), 'tasks.md'));
       const ln = typeof line === 'number' && Number.isInteger(line) && line > 0 && line <= 1_000_000 ? line - 1 : 0;
       await vscode.window.showTextDocument(doc, { selection: new vscode.Range(ln, 0, ln, 0) });
     }),
   );
 
-  await fullReload();
+  const folder = await findOpenSpecFolder();
+  if (folder) return start(folder);
+
+  // No plan yet: start as soon as an openspec/ folder appears in the workspace.
+  for (const f of vscode.workspace.workspaceFolders ?? []) {
+    const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(f, 'openspec{,/**}'));
+    const onCreate = async () => {
+      const found = await findOpenSpecFolder();
+      if (!found || session) return;
+      await start(found);
+      BoardPanel.current?.update();
+    };
+    w.onDidCreate(onCreate);
+    context.subscriptions.push(w);
+  }
 }
 
 export function deactivate(): void {}
@@ -161,14 +229,15 @@ function userName(): string {
       name = 'unknown';
     }
   }
-  return name.replace(/[\x00-\x1f\x7f-\x9f‪-‮⁦-⁩]/g, '').slice(0, 100) || 'unknown';
+  // Invisible and direction characters would make the decisions log misleading.
+  return cleanName(name) || 'unknown';
 }
 
 async function findOpenSpecFolder(): Promise<vscode.WorkspaceFolder | undefined> {
   for (const f of vscode.workspace.workspaceFolders ?? []) {
     try {
-      await vscode.workspace.fs.stat(vscode.Uri.joinPath(f.uri, 'openspec'));
-      return f;
+      const st = await vscode.workspace.fs.stat(vscode.Uri.joinPath(f.uri, 'openspec'));
+      if (st.type & vscode.FileType.Directory) return f;
     } catch {
       /* next */
     }
@@ -179,14 +248,13 @@ async function findOpenSpecFolder(): Promise<vscode.WorkspaceFolder | undefined>
 function renderStatus(item: vscode.StatusBarItem, model: BoardModel, error?: Error): void {
   if (error) {
     item.text = '$(warning) SpecSquad';
-    item.tooltip = error.message;
+    item.tooltip = 'SpecSquad could not read the plan. See the SpecSquad output for details.';
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     return;
   }
   item.backgroundColor = undefined;
-  const inProgress = model.columns.find((c) => c.status === 'in_progress')?.cards.length ?? 0;
   item.text = model.next
-    ? `$(checklist) ${inProgress} in progress · next ${model.next.ref} (${model.next.tier})`
-    : `$(checklist) ${inProgress} in progress · nothing ready`;
-  item.tooltip = model.next ? `${model.next.text}\n${model.next.reason}\n\nClick to open the plan board.` : 'Open the SpecSquad plan board';
+    ? `$(checklist) ${model.summary.inProgress} in progress · next ${model.next.ref} (${model.next.tier})`
+    : `$(checklist) ${model.summary.inProgress} in progress · nothing ready`;
+  item.tooltip = model.next ? `${model.next.text}\n${model.next.reason}\n\nClick to open the SpecSquad dashboard.` : 'Open the SpecSquad dashboard';
 }

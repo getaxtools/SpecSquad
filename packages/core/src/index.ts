@@ -13,4 +13,5 @@ export * from './project.js';
 export * from './store.js';
 export * from './dryrun.js';
 export * from './usage.js';
+export * from './names.js';
 export * from './format.js';
