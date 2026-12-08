@@ -1,18 +1,23 @@
 import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
 const prod = process.argv.includes('--production');
 
-// zod re-exports every locale (`export * as locales`); we only use the default English messages,
-// so swap the locale barrel for English alone (~260 KB smaller minified).
+// zod re-exports every locale (`export * as locales`); we only use the English messages,
+// so swap any zod locale barrel for English alone (~260 KB smaller minified).
+const zodEn = path.join(path.dirname(createRequire(import.meta.url).resolve('zod/package.json')), 'v4', 'locales', 'en.js');
 const zodEnglishOnly = {
   name: 'zod-english-only',
   setup(b) {
-    b.onResolve({ filter: /locales\/index\.js$/ }, (args) =>
-      args.importer.includes('zod') ? { path: 'zod-locales', namespace: 'zod-en', pluginData: args.resolveDir } : undefined,
+    b.onResolve({ filter: /locales(\/index\.js)?$/ }, (args) =>
+      args.path.includes('locales') && (args.importer.includes(`${path.sep}zod${path.sep}`) || args.path === 'zod/locales')
+        ? { path: 'zod-locales', namespace: 'zod-en' }
+        : undefined,
     );
-    b.onLoad({ filter: /.*/, namespace: 'zod-en' }, (args) => ({
-      contents: "export { default as en } from '../locales/en.js';",
-      resolveDir: args.pluginData,
+    b.onLoad({ filter: /.*/, namespace: 'zod-en' }, () => ({
+      contents: `export { default as en } from ${JSON.stringify(zodEn)};`,
+      resolveDir: path.dirname(zodEn),
     }));
   },
 };
