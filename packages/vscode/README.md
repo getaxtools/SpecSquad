@@ -1,6 +1,6 @@
 # SpecSquad for VS Code
 
-See your whole OpenSpec plan in one dashboard, and route every task to the right Claude model and effort level from routing rules you review in git.
+See your whole OpenSpec plan in one dashboard, and route every task to the right AI model and effort level from routing rules you review in git.
 
 ## What you get
 
@@ -10,10 +10,9 @@ See your whole OpenSpec plan in one dashboard, and route every task to the right
 - **Change a task's tier**: pick a tier on any open task. The choice is saved to `.specsquad/decisions.jsonl` with who made it and when; pick "use rules" to undo it.
 - **Next up and Recently finished**: side bar views with the queue and a feed of finished work. The status bar shows the next task.
 - **Routing rules with a preview**: `.specsquad/routing.yaml` gets inline errors, and a line at the top shows how many open tasks your unsaved edit would move to another tier.
-- **Agents**: one Claude Code subagent per tier, with the model and effort from your rules.
-- **Usage and cost**: tokens, and cost if you set prices, per tier and per task, from Claude Code's local transcripts.
+- **Agents**: one agent file per tier, with the model and effort from your rules, opened for you to review and save.
 
-Everything runs locally. SpecSquad never edits your OpenSpec files: it writes only `.specsquad/` and its own `specsquad-*` agent files.
+Everything runs locally. SpecSquad never edits your OpenSpec files: it writes only `.specsquad/`.
 
 ## Commands
 
@@ -25,8 +24,8 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 | **Copy Next Task** | Copies the next task's reference, for example `add-auth#1.2` |
 | **Routing Rules** | Opens `.specsquad/routing.yaml`, creating it from the defaults if needed |
 | **Preview Rule Changes** | Lists the open tasks your unsaved rule edits would move |
-| **Set Up Agents** | Writes `.claude/agents/specsquad-<tier>.md` for every tier |
-| **Usage and Cost** | Tokens and cost per tier and per task |
+| **Set Up Agents** | Opens `.claude/agents/specsquad-<tier>.md` for every tier as unsaved editors |
+| **Usage and Cost** | Shows the `specsquad report` command for tokens and cost per tier and per task |
 | **Refresh** | Reloads the plan |
 | **Get Started** | Opens the walkthrough |
 
@@ -42,14 +41,16 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 | Setting | Default | |
 |---|---|---|
 | `specsquad.userName` | `unknown` | Name stored when you change a task's tier |
-| `specsquad.transcriptsDir` | empty | Transcripts folder for Usage and Cost in workspaces where you have not chosen one. Empty: you choose the folder once per workspace |
 
 ## What SpecSquad reads and writes
 
 - **Reads** the `openspec/` folder, `.specsquad/routing.yaml` and `.specsquad/decisions.jsonl` in the open workspace.
-- **Reads**, only when you run **Usage and Cost**, the Claude Code transcripts folder you choose. The extension does not look in your home folder by itself. (The `specsquad report` CLI command does look for the folder under `~/.claude/projects` unless you pass `--transcripts`.)
-- **Writes** only `.specsquad/**` and `.claude/agents/specsquad-*.md`: the default rules and agent files after you confirm, and a line in `.specsquad/decisions.jsonl` when you change a task's tier.
-- **Never** changes OpenSpec files, starts other programs or connects to the network.
+- **Writes** only `.specsquad/**`: the default rules after you confirm, and a line in `.specsquad/decisions.jsonl` when you change a task's tier. Agent files open as unsaved editors; you save them.
+- **Never** changes OpenSpec files, reads agent transcripts, starts other programs or connects to the network.
+
+## Compatibility
+
+Agent files use the Claude Code subagent format. Token and cost reports come from the `specsquad report` command of the SpecSquad command line tool.
 
 ## Workspace Trust
 

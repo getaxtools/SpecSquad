@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
-import { ProjectStore, appendDecision, cleanName, generateAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
+import { ProjectStore, appendDecision, cleanName, planAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
 import { toBoardModel, type BoardModel } from './model.js';
 import { BoardPanel, type BoardHost } from './board.js';
 import type { DashboardAction } from './messages.js';
@@ -147,7 +147,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('specsquad.getStarted', getStarted),
     vscode.commands.registerCommand('specsquad.refresh', withSession((s) => s.reload())),
     vscode.commands.registerCommand('specsquad.showDryRun', withSession((s) => s.showDryRun())),
-    vscode.commands.registerCommand('specsquad.showReport', withSession((s) => showUsageReport(s.root, s.store, context.workspaceState, reportError))),
+    vscode.commands.registerCommand('specsquad.showReport', () => showUsageReport()),
     vscode.commands.registerCommand(
       'specsquad.copyNext',
       withSession(async (s) => {
@@ -179,16 +179,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       withSession(async (s) => {
         const r = await loadPolicy(s.root);
         if (!r.policy) return reportError('the routing rules are invalid', new PolicyError(r.issues));
-        const plan = await generateAgents(s.root, r.policy, { dryRun: true });
-        if (!plan.written.length && !plan.removed.length) return vscode.window.showInformationMessage('SpecSquad: the agents are up to date.');
-        const detail = [...plan.written.map((f) => `write  ${f}`), ...plan.removed.map((f) => `remove ${f}`)].join('\n');
-        const pick = await vscode.window.showInformationMessage('Set up SpecSquad agents?', { modal: true, detail }, 'Write files');
-        if (pick !== 'Write files') return;
+        // SpecSquad does not save agent files itself: it opens them as unsaved editors and the user saves them.
         try {
-          const done = await generateAgents(s.root, r.policy);
-          vscode.window.showInformationMessage(`SpecSquad: wrote ${done.written.length}, removed ${done.removed.length} agent file(s).`);
+          const plan = await planAgents(s.root, r.policy);
+          if (!plan.changed.length && !plan.stale.length) return vscode.window.showInformationMessage('SpecSquad: the agent files are up to date.');
+          for (const f of plan.changed) {
+            const target = vscode.Uri.joinPath(s.folder.uri, ...f.relPath.split('/'));
+            const doc = await vscode.workspace.openTextDocument(f.exists ? target : target.with({ scheme: 'untitled' }));
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(doc.uri, new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), f.content);
+            await vscode.workspace.applyEdit(edit);
+            await vscode.window.showTextDocument(doc, { preview: false });
+          }
+          const lines = [];
+          if (plan.changed.length) lines.push(`Opened ${plan.changed.length} agent file(s) with their new content. Review them, then save (File > Save All) to add them to the project. Nothing is saved until you do.`);
+          if (plan.stale.length) lines.push(`No tier uses these any more; delete them if you like: ${plan.stale.join(', ')}`);
+          vscode.window.showInformationMessage(`SpecSquad: ${lines.join(' ')}`);
         } catch (e) {
-          reportError('could not write the agents', e as Error);
+          reportError('could not prepare the agent files', e as Error);
         }
       }),
     ),

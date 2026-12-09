@@ -107,7 +107,7 @@ function renderHeader(m: BoardModel): HTMLElement {
     const actions = el('div', 'actions');
     actions.append(
       button('Routing rules', 'btn secondary', () => action('routingRules'), 'Edit the tiers and rules in .specsquad/routing.yaml'),
-      button('Set up agents', 'btn secondary', () => action('setUpAgents'), 'Write one Claude Code subagent per tier'),
+      button('Set up agents', 'btn secondary', () => action('setUpAgents'), 'Open one agent file per tier for you to review and save'),
       button('Usage & cost', 'btn secondary', () => action('usage'), 'Tokens and cost per tier and task'),
       button('↻', 'btn icon', () => post({ type: 'refresh' }), 'Refresh'),
     );
@@ -180,7 +180,7 @@ function renderNext(m: BoardModel): HTMLElement {
   why.append(el('dt', undefined, 'Why this tier'), el('dd', undefined, n.reason), el('dt', undefined, 'Why now'), el('dd', undefined, n.queueReason));
   box.append(why);
   const actions = el('div', 'next-actions');
-  actions.append(button('Copy task', 'btn primary', () => post({ type: 'copy', ref: n.ref }), 'Copy the task reference to paste into Claude Code'));
+  actions.append(button('Copy task', 'btn primary', () => post({ type: 'copy', ref: n.ref }), 'Copy the task reference to paste into your coding agent'));
   if (n.dir) actions.append(button('Open in tasks.md', 'btn secondary', () => post({ type: 'open', dir: n.dir, file: 'tasks', line: n.line })));
   box.append(actions);
   return box;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Set Up Agents opens the agent files as unsaved editors for you to review and save; the extension no longer writes them itself
+- Usage and Cost shows the `specsquad report` command; the extension no longer reads agent transcripts, and the `specsquad.transcriptsDir` setting is removed
+- Neutral wording in the listing and the walkthrough
+
 ## 0.1.0 — first public version
 
 - Dashboard with totals, the next task and why, a tier legend that filters, and Board and Tasks views with search and filters
@@ -8,6 +14,6 @@
 - Change a task's tier from the dashboard, saved to `.specsquad/decisions.jsonl`
 - Next up and Recently finished views, status bar item
 - Inline validation for `.specsquad/routing.yaml` and a preview of which open tasks an edit would move
-- Generate `specsquad-<tier>` Claude Code subagents from the routing rules
-- Usage and cost report from Claude Code's local subagent transcripts, read from a folder you choose once per workspace
+- Generate `specsquad-<tier>` agent files from the routing rules
+- Usage and cost report, read from a folder you choose once per workspace
 - The generated `specsquad-reviewer` agent has read-only tools (Read, Grep, Glob)

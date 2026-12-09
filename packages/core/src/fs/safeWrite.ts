@@ -54,6 +54,16 @@ async function assertNoSymlinks(root: string, target: string): Promise<void> {
   }
 }
 
+/**
+ * The same checks as a write (allowed target, no symlink on the way), without writing.
+ * For hosts that let the user save the file themselves, e.g. in an editor.
+ */
+export async function checkWritable(root: string, relPath: string): Promise<string> {
+  const target = checkTarget(root, relPath);
+  await assertNoSymlinks(root, target);
+  return target;
+}
+
 async function prepare(root: string, relPath: string): Promise<string> {
   const target = checkTarget(root, relPath);
   await assertNoSymlinks(root, target);

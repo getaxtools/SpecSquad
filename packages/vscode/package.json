@@ -47,7 +47,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "SpecSquad writes .specsquad/ and .claude/agents files and reads repo-controlled policy; it runs only in trusted workspaces."
+      "description": "SpecSquad writes .specsquad/ files and reads repo-controlled routing rules; it runs only in trusted workspaces."
     },
     "virtualWorkspaces": false
   },
@@ -182,12 +182,6 @@
           "default": "",
           "scope": "application",
           "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: `unknown`."
-        },
-        "specsquad.transcriptsDir": {
-          "type": "string",
-          "default": "",
-          "scope": "machine",
-          "markdownDescription": "Transcripts folder for the cost report in workspaces where you have not chosen one. Empty: Usage and Cost asks you to choose the folder once per workspace."
         }
       }
     },
@@ -222,7 +216,7 @@
           {
             "id": "agents",
             "title": "Set up the agents",
-            "description": "Write one Claude Code subagent per tier so the model and effort are enforced.\n[Set Up Agents](command:specsquad.generateAgents)",
+            "description": "Open one agent file per tier, with the tier's model and effort, for you to review and save.\n[Set Up Agents](command:specsquad.generateAgents)",
             "media": {
               "markdown": "media/walkthrough/agents.md"
             },
@@ -233,7 +227,7 @@
           {
             "id": "run",
             "title": "Run tasks and track cost",
-            "description": "Copy the next task into Claude Code, then check tokens and cost per tier.\n[Copy Next Task](command:specsquad.copyNext)\n[Usage and Cost](command:specsquad.showReport)",
+            "description": "Copy the next task into your coding agent, then see tokens and cost per tier with the CLI.\n[Copy Next Task](command:specsquad.copyNext)\n[Usage and Cost](command:specsquad.showReport)",
             "media": {
               "markdown": "media/walkthrough/run.md"
             },
