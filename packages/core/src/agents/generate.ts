@@ -90,6 +90,30 @@ export interface AgentPlan {
 }
 
 /**
+ * Every existing component above the file must be a directory. A regular file in the way
+ * reports ENOTDIR on POSIX but ENOENT on Windows, so the error code of the read cannot tell
+ * "missing" from "blocked": ask the filesystem instead, or a create would be planned and
+ * then fail at mkdir.
+ */
+async function assertParentIsDir(root: string, relPath: string): Promise<void> {
+  const parts = relPath.split('/').slice(0, -1);
+  let cur = path.resolve(root);
+  for (const part of parts) {
+    cur = path.join(cur, part);
+    let st;
+    try {
+      st = await fs.stat(cur);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; // not created yet: fine
+      throw new Error(`${relPath} cannot be written: ${cur} cannot be read (${(e as NodeJS.ErrnoException).code ?? String(e)})`);
+    }
+    if (!st.isDirectory()) {
+      throw new Error(`${relPath} cannot be written: ${cur} is not a directory; remove or rename it first`);
+    }
+  }
+}
+
+/**
  * What the agent files should become, without writing anything. Every changed path passes the
  * same checks as a write (allowed target, no symlink), so a host can let the user save it.
  * Hand-written files with an agent's name are refused, never overwritten.
@@ -101,11 +125,17 @@ export async function planAgents(root: string, policy: Policy): Promise<AgentPla
 
   for (const f of files) {
     await checkWritable(root, f.relPath);
+    await assertParentIsDir(root, f.relPath);
     let existing: string | undefined;
     try {
       existing = await fs.readFile(path.join(root, f.relPath), 'utf8');
-    } catch {
-      /* missing */
+    } catch (e) {
+      // Only a missing file means "create it". Anything else (a directory in the
+      // way, no permission) must surface: planning a write that cannot happen
+      // would report a change the host then fails to save.
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw new Error(`${f.relPath} cannot be read: ${(e as NodeJS.ErrnoException).code ?? String(e)}; remove or rename what is at that path`);
+      }
     }
     if (existing === f.content) {
       plan.unchanged.push(f.relPath);
