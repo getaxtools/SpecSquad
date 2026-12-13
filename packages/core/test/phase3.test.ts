@@ -44,7 +44,9 @@ describe('dryRun', () => {
 });
 
 describe('usage report', () => {
-  it('encodes project paths like Claude Code', () => {
+  // Windows-only: a backslash is a path separator there, but an ordinary character
+  // on POSIX, where this input resolves against the cwd instead.
+  it.runIf(process.platform === 'win32')('encodes project paths like Claude Code', () => {
     expect(encodeProjectPath('D:\\AXTools\\auto-pilot')).toMatch(/^D--AXTools-auto-pilot$/);
   });
 
