@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Display name is now "SpecSquad for OpenSpec"; the Marketplace requires a display name no other extension uses. The extension id `getaxtools.specsquad-vscode` is unchanged.
+
 ## 0.1.0 — first public version
 
 - Dashboard with totals, the next task and why, a tier legend that filters, and Board and Tasks views with search and filters
