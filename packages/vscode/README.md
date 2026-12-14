@@ -1,6 +1,23 @@
-# SpecSquad for VS Code
+# SpecSquad — route every OpenSpec task to the right model
 
-See your whole OpenSpec plan in one dashboard, and route every task to the right AI model and effort level from routing rules you review in git.
+See your whole OpenSpec plan in one dashboard, and send each task to the right AI model and effort level from routing rules you review in git.
+
+<!-- HERO DEMO - uncomment the line below once media/demo.gif is committed and pushed to main.
+     Record: the board with changes in their status columns, a tier filter clicked,
+     one task's tier overridden. 2-10 seconds, loops.
+     The URL must stay ABSOLUTE: vsce rewrites relative image paths against the repo
+     ROOT and ignores repository.directory, so "media/demo.gif" would 404 on the listing.
+![The SpecSquad board: changes in status columns, filtering by tier, and overriding one task's tier](https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/demo.gif)
+-->
+
+**Nothing happens without you.** SpecSquad never edits your OpenSpec files, never starts another program and never connects to the network. It writes only `.specsquad/`, and agent files open as unsaved editors for you to review and save.
+
+## Getting started
+
+1. Open a folder with an `openspec/` directory.
+2. Run **SpecSquad: Dashboard**.
+3. Run **SpecSquad: Routing Rules** to set your tiers.
+4. Run **SpecSquad: Set Up Agents**, review the files, save them.
 
 ## What you get
 
@@ -11,8 +28,6 @@ See your whole OpenSpec plan in one dashboard, and route every task to the right
 - **Next up and Recently finished**: side bar views with the queue and a feed of finished work. The status bar shows the next task.
 - **Routing rules with a preview**: `.specsquad/routing.yaml` gets inline errors, and a line at the top shows how many open tasks your unsaved edit would move to another tier.
 - **Agents**: one agent file per tier, with the model and effort from your rules, opened for you to review and save.
-
-Everything runs locally. SpecSquad never edits your OpenSpec files: it writes only `.specsquad/`.
 
 ## Commands
 
@@ -29,12 +44,9 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 | **Refresh** | Reloads the plan |
 | **Get Started** | Opens the walkthrough |
 
-## Getting started
+## Wiring it to your orchestrator
 
-1. Open a folder that has an `openspec/` directory. Without one, the dashboard explains what is missing, and SpecSquad starts as soon as the folder appears.
-2. Run **SpecSquad: Dashboard**.
-3. Run **SpecSquad: Routing Rules** and adjust the tiers and rules.
-4. Run **SpecSquad: Set Up Agents**, then let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`) or the `specsquad next --json` CLI.
+Let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`) or the `specsquad next --json` CLI. Without an `openspec/` folder the dashboard explains what is missing, and SpecSquad starts as soon as one appears.
 
 ## Settings
 
