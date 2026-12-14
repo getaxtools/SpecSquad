@@ -1,0 +1,60 @@
+# Checks every push and pull request. Nothing here publishes.
+#
+# publish.yml runs the same four commands, but only when a vscode-v* tag is
+# pushed. That is too late to learn the build is broken, so this file runs
+# them on branches as well.
+#
+# Both platforms are built because two tests are guarded with
+# it.runIf(process.platform === 'win32') and would otherwise never run in CI.
+#
+# tags-ignore covers every tag, so a vscode-v* push starts publish.yml alone and
+# the two workflows never run against the same ref.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags-ignore:
+      - '**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+      # Catches packaging problems (a missing file, a bad image path) on the
+      # branch instead of at publish time. The .vsix is not uploaded.
+      - name: Package the extension
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run package -w specsquad-vscode
