@@ -1,5 +1,7 @@
 # SpecSquad
 
+The VS Code extension publishes as **SpecSquad for OpenSpec**.
+
 SpecSquad turns an [OpenSpec](https://github.com/Fission-AI/OpenSpec) repo into a live plan and routes each task to the right Claude model and effort level. The routing comes from a policy file you review in git.
 
 - **See the plan:** a VS Code board across every change, plus the next-up queue and a feed of finished work.

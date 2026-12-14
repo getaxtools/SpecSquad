@@ -1,12 +1,9 @@
-# SpecSquad — route every OpenSpec task to the right model
+# SpecSquad for OpenSpec — route every task to the right model
 
 See your whole OpenSpec plan in one dashboard, and send each task to the right AI model and effort level from routing rules you review in git.
 
-<!-- HERO DEMO - uncomment the line below once media/demo.gif is committed and pushed to main.
-     Record: the board with changes in their status columns, a tier filter clicked,
-     one task's tier overridden. 2-10 seconds, loops.
-     The URL must stay ABSOLUTE: vsce rewrites relative image paths against the repo
-     ROOT and ignores repository.directory, so "media/demo.gif" would 404 on the listing.
+<!-- Uncomment once media/demo.gif is on main. Keep the URL absolute: vsce resolves
+     relative image paths against the repo root. See docs/demo-gif.md.
 ![The SpecSquad board: changes in status columns, filtering by tier, and overriding one task's tier](https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/demo.gif)
 -->
 

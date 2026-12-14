@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Documentation uses the published name, "SpecSquad for OpenSpec".
+
 ## 0.1.1
 
 - Display name is now "SpecSquad for OpenSpec"; the Marketplace requires a display name no other extension uses. The extension id `getaxtools.specsquad-vscode` is unchanged.
