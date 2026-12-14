@@ -49,6 +49,21 @@ Commit the GIF and push it to `main` **before** publishing the version that show
 `raw.githubusercontent.com` 404s until the blob exists on that branch, and the
 Marketplace caches listing images aggressively.
 
-Then uncomment the image line in `packages/vscode/README.md`. Keep the URL absolute:
-`vsce` rewrites relative image paths against the repository **root** and ignores
-`repository.directory`, so `media/demo.gif` would 404 on the listing.
+`scripts/release-demo.sh` does the rest. From the repo root, once the GIF is in
+`packages/vscode/media/`:
+
+```sh
+bash scripts/release-demo.sh 0.1.3
+```
+
+It checks the GIF is a real GIF and not oversized, that the tree is clean and `main`
+is in sync, and that the tag is free; then it uncomments the hero image, bumps the
+version, writes the changelog, rebuilds, runs the tests, and verifies the built
+`.vsix` actually contains `demo.gif` with the image live. It commits and tags
+locally and pushes nothing — it prints the two push commands and an undo line.
+
+Pushing the tag starts `.github/workflows/publish.yml`, which waits for approval on
+the `marketplace` environment before publishing.
+
+Keep the URL absolute: `vsce` rewrites relative image paths against the repository
+**root** and ignores `repository.directory`, so `media/demo.gif` would 404.
