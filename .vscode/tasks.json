@@ -1,6 +1,25 @@
 {
   "version": "2.0.0",
   "tasks": [
-    { "label": "build extension", "type": "shell", "command": "npm run build -w @specsquad/core && npm run build -w specsquad-vscode", "problemMatcher": [] }
+    {
+      "label": "build core",
+      "type": "npm",
+      "script": "build",
+      "path": "packages/core",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "build vscode",
+      "type": "npm",
+      "script": "build",
+      "path": "packages/vscode",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "build extension",
+      "dependsOn": ["build core", "build vscode"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    }
   ]
 }
