@@ -2,6 +2,12 @@
 
 The VS Code extension publishes as **SpecSquad for OpenSpec**.
 
+<!-- Uncomment once packages/vscode/media/demo.gif is on main. Keep the URL
+     absolute so the image also resolves on the Marketplace listing and in forks.
+     See docs/demo-gif.md.
+![The SpecSquad board: changes in status columns, filtering by tier, and overriding one task's tier](https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/demo.gif)
+-->
+
 SpecSquad turns an [OpenSpec](https://github.com/Fission-AI/OpenSpec) repo into a live plan and routes each task to the right Claude model and effort level. The routing comes from a policy file you review in git.
 
 - **See the plan:** a VS Code board across every change, plus the next-up queue and a feed of finished work.

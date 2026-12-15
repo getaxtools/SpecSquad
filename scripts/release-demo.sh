@@ -10,6 +10,7 @@ set -euo pipefail
 
 VERSION="${1:-}"
 README=packages/vscode/README.md
+ROOT_README=README.md
 MANIFEST=packages/vscode/package.json
 CHANGELOG=packages/vscode/CHANGELOG.md
 GIF=packages/vscode/media/demo.gif
@@ -41,27 +42,35 @@ git fetch origin --quiet
 git rev-parse -q --verify "refs/tags/vscode-v$VERSION" >/dev/null && die "tag vscode-v$VERSION already exists locally"
 git ls-remote --exit-code --tags origin "vscode-v$VERSION" >/dev/null 2>&1 && die "tag vscode-v$VERSION already exists on origin"
 
-grep -q 'media/demo.gif' "$README" || die "no demo.gif reference found in $README"
+for f in "$README" "$ROOT_README"; do
+  grep -q 'media/demo.gif' "$f" || die "no demo.gif reference found in $f"
+done
 
 echo "preflight OK: $GIF is $((size/1024)) KB, tree clean, main in sync, tag free"
 
 # --- edits -----------------------------------------------------------------
 
-python - "$README" "$MANIFEST" "$CHANGELOG" "$VERSION" <<'PY'
+python - "$MANIFEST" "$CHANGELOG" "$VERSION" "$README" "$ROOT_README" <<'PY'
 import io, re, sys
-readme, manifest, changelog, version = sys.argv[1:5]
+manifest, changelog, version = sys.argv[1:4]
+readmes = sys.argv[4:]
 
-s = io.open(readme, encoding='utf-8').read()
-m = re.search(r'<!--[^>]*?(!\[[^\]]*\]\([^)]*demo\.gif\))\s*-->', s, re.S)
-if not m:
-    if re.search(r'^!\[[^\]]*\]\([^)]*demo\.gif\)', s, re.M):
-        print('readme: image already uncommented, leaving it'); 
+# Plan every readme edit before writing any of them: a second readme that is
+# missing its block must not leave the first one already rewritten.
+plans = []
+for readme in readmes:
+    s = io.open(readme, encoding='utf-8').read()
+    m = re.search(r'<!--[^>]*?(!\[[^\]]*\]\([^)]*demo\.gif\))\s*-->', s, re.S)
+    if m:
+        plans.append((readme, s[:m.start()] + m.group(1) + s[m.end():]))
+    elif re.search(r'^!\[[^\]]*\]\([^)]*demo\.gif\)', s, re.M):
+        print(f'{readme}: image already uncommented, leaving it')
     else:
-        sys.exit('readme: could not find the commented demo.gif block')
-else:
-    s = s[:m.start()] + m.group(1) + s[m.end():]
-    io.open(readme, 'w', encoding='utf-8', newline='\n').write(s)
-    print('readme: hero image uncommented')
+        sys.exit(f'{readme}: could not find the commented demo.gif block')
+
+for readme, out in plans:
+    io.open(readme, 'w', encoding='utf-8', newline='\n').write(out)
+    print(f'{readme}: hero image uncommented')
 
 t = io.open(manifest, encoding='utf-8').read()
 old = re.search(r'"version": "([0-9.]+)"', t).group(1)
@@ -108,13 +117,13 @@ PY
 
 # --- commit and tag --------------------------------------------------------
 
-git add "$README" "$MANIFEST" "$CHANGELOG" package-lock.json "$GIF"
+git add "$README" "$ROOT_README" "$MANIFEST" "$CHANGELOG" package-lock.json "$GIF"
 GIT_COMMITTER_NAME=getaxtools GIT_COMMITTER_EMAIL=getaxtools@gmail.com \
 git commit --author="getaxtools <getaxtools@gmail.com>" -q -F - <<MSG
 release(vscode): $VERSION with the listing demo
 
-Adds media/demo.gif and uncomments the hero image, so the listing opens
-with the board rather than with text.
+Adds media/demo.gif and uncomments the hero image in both READMEs, so the
+listing and the repo page open with the board, not text.
 MSG
 
 git tag -a "vscode-v$VERSION" -m "SpecSquad for OpenSpec $VERSION"

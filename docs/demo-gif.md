@@ -1,7 +1,8 @@
 # Recording the listing demo GIF
 
-The Marketplace listing leads with `packages/vscode/media/demo.gif`. The image line
-in `packages/vscode/README.md` stays commented out until that file exists on `main`.
+The Marketplace listing leads with `packages/vscode/media/demo.gif`, and so does the
+GitHub repo page. The image line stays commented out in both `packages/vscode/README.md`
+and the root `README.md` until that file exists on `main`.
 
 ## Target
 
@@ -57,9 +58,9 @@ bash scripts/release-demo.sh 0.1.3
 ```
 
 It checks the GIF is a real GIF and not oversized, that the tree is clean and `main`
-is in sync, and that the tag is free; then it uncomments the hero image, bumps the
-version, writes the changelog, rebuilds, runs the tests, and verifies the built
-`.vsix` actually contains `demo.gif` with the image live. It commits and tags
+is in sync, and that the tag is free; then it uncomments the hero image in both
+READMEs, bumps the version, writes the changelog, rebuilds, runs the tests, and
+verifies the built `.vsix` actually contains `demo.gif` with the image live. It commits and tags
 locally and pushes nothing — it prints the two push commands and an undo line.
 
 Pushing the tag starts `.github/workflows/publish.yml`, which waits for approval on
