@@ -121,44 +121,44 @@ Each phase ends in a gate from the spec. Work inside a phase is listed in build 
 
 ### Phase 0 — Setup (≈2–3 days)
 
-- [ ] `git init`, workspaces, TS config, lint/format, vitest, CI (GitHub Actions: build + test on Windows and Linux).
-- [ ] `openspec init` in this repo; write Phase 1 as OpenSpec changes so SpecSquad plans its own build (dogfood from day one).
-- [ ] Build fixture repos: minimal change, multi-section tasks, archived changes, spec deltas of each kind, malformed tasks.md, Windows line endings.
-- [ ] Spike: confirm exact OpenSpec on-disk format and which commands give JSON (`openspec list`, `openspec show --json`, `openspec validate`). Decide parse-files vs shell-out per field.
-- [ ] Spike: confirm Claude Code subagent frontmatter — `model` aliases, `effort` values and which models accept which effort levels. Record the findings in `docs/policy-reference.md`.
+- [x] `git init`, workspaces, TS config, lint/format, vitest, CI (GitHub Actions: build + test on Windows and Linux).
+- [ ] `openspec init` in this repo; write Phase 1 as OpenSpec changes so SpecSquad plans its own build (dogfood from day one). Not done: this repo has no `openspec/`, so SpecSquad has never planned its own build.
+- [ ] Build fixture repos: minimal change, multi-section tasks, archived changes, spec deltas of each kind, malformed tasks.md, Windows line endings. Partly done: `basic` and `legacy-zod` exist and the cases above are covered by unit fixtures rather than whole repos.
+- [x] Spike: confirm exact OpenSpec on-disk format and which commands give JSON (`openspec list`, `openspec show --json`, `openspec validate`). Decide parse-files vs shell-out per field.
+- [x] Spike: confirm Claude Code subagent frontmatter — `model` aliases, `effort` values and which models accept which effort levels. Record the findings in `docs/policy-reference.md`.
 
 ### Phase 1 — Dogfood: core, policy, subagents, CLI (≈2 weeks)
 
-- [ ] **Parser** — changes, tasks.md checkboxes, design.md path extraction, spec delta kinds, archive. Fixture-tested.
-- [ ] **Policy loader** — zod schema for the spec's example (`version`, `default`, `tiers`, `rules[].when.{text_any, paths_any, delta_any, tag_any, size}`, `review`, `limits`). Errors point at the YAML line.
-- [ ] **Routing engine** — signal extraction, rule matching (first match wins), override → rule → default, human-readable `reason`.
-- [ ] **Decisions store** — append, fold to current state, orphan detection.
-- [ ] **Subagent generator** — `specsquad gen-agents` writes `.claude/agents/specsquad-{tier}.md` (+ reviewer). Body tells the agent: implement exactly one task, tick its checkbox, keep OpenSpec files valid. Files carry a "generated — do not edit" header; regenerated when the policy changes.
-- [ ] **CLI** — `list`, `next --json`, `explain <task>`, `gen-agents`, `record <task> --tier`, `watch`.
-- [ ] **Orchestrator glue** — a short snippet for the existing orchestration skill: call `specsquad next --json`, dispatch to `subagent_type: specsquad-<tier>`, then `specsquad record`.
-- [ ] **Run it** on one real long-running OpenSpec project for 1–2 weeks with a hand-tuned policy. Capture baseline: tasks per tier, rework, cost per task where available.
+- [x] **Parser** — changes, tasks.md checkboxes, design.md path extraction, spec delta kinds, archive. Fixture-tested.
+- [x] **Policy loader** — zod schema for the spec's example (`version`, `default`, `tiers`, `rules[].when.{text_any, paths_any, delta_any, tag_any, size}`, `review`, `limits`). Errors point at the YAML line.
+- [x] **Routing engine** — signal extraction, rule matching (first match wins), override → rule → default, human-readable `reason`.
+- [x] **Decisions store** — append, fold to current state, orphan detection.
+- [x] **Subagent generator** — `specsquad gen-agents` writes `.claude/agents/specsquad-{tier}.md` (+ reviewer). Body tells the agent: implement exactly one task, tick its checkbox, keep OpenSpec files valid. Files carry a "generated — do not edit" header; regenerated when the policy changes.
+- [x] **CLI** — `init`, `validate`, `list`, `next --json`, `explain <task>`, `gen-agents`, `override`, `clear`, `record`, `review`, `dry-run`, `report`. **`watch` is not built**: core's `ProjectStore` does the incremental work the VS Code extension uses, but nothing exposes it from the CLI.
+- [x] **Orchestrator glue** — a short snippet for the existing orchestration skill: call `specsquad next --json`, dispatch to `subagent_type: specsquad-<tier>`, then `specsquad record`.
+- [ ] **Run it** on one real long-running OpenSpec project for 1–2 weeks with a hand-tuned policy. Capture baseline: tasks per tier, rework, cost per task where available. Blocked on a real project, not on code.
 
 **Gate 1 — routing saves cost without rework.** Most tasks routed below Opus; rework rate on light tasks no worse than the pre-SpecSquad baseline.
 
 ### Phase 2 — Private beta: board, queue, MCP (≈3 weeks)
 
-- [ ] **Extension shell** — activates when `openspec/` exists; status bar item ("3 in progress · next: 2.3 heavy"); commands palette entries.
-- [ ] **Plan board webview** — six columns, one card per change, progress bar from checkboxes, tier chips.
-- [ ] **Task drill-down** — expand card → tasks with status, tier, model, effort, reason; one click opens proposal / design / delta files.
-- [ ] **Next-up queue** and **Recently finished** (tree views in the side bar, reusing core).
-- [ ] **Live updates** — file watcher → re-parse only the touched change → post diff to webview. Debounced; must stay smooth with 100+ changes.
-- [ ] **MCP server** — tools: `list_changes`, `get_change`, `next_task`, `explain_task`, `record_run`. Install docs for `claude mcp add`.
+- [x] **Extension shell** — activates when `openspec/` exists; status bar item ("3 in progress · next: 2.3 heavy"); commands palette entries.
+- [x] **Plan board webview** — six columns, one card per change, progress bar from checkboxes, tier chips.
+- [x] **Task drill-down** — expand card → tasks with status, tier, model, effort, reason; one click opens proposal / design / delta files.
+- [x] **Next-up queue** and **Recently finished** (tree views in the side bar, reusing core).
+- [x] **Live updates** — file watcher → re-parse only the touched change → post diff to webview. Debounced; must stay smooth with 100+ changes.
+- [x] **MCP server** — tools: `list_changes`, `get_change`, `next_task`, `explain_task`, `record_run`. Install docs for `claude mcp add`.
 - [ ] Recruit 5–10 beta users from the target segments; opt-in anonymous "board opened" count.
 
 **Gate 2 — beta users open the board daily.**
 
 ### Phase 3 — Public version 1 (≈3 weeks)
 
-- [ ] **Overrides from the board** — tier dropdown on a task → appends an `override` record; "clear override" too. Shows who/when.
-- [ ] **Dry-run re-scoring** — edit `routing.yaml` → panel shows every open task whose tier would change, before save. Same as `specsquad dry-run` in CLI.
-- [ ] **Policy editing UX** — schema-backed validation and hover docs for `routing.yaml` (JSON Schema registered for the YAML extension).
-- [ ] **Cost per task report** — read Claude Code session transcripts for subagent runs, join on task key, show cost by tier. (Needs a spike: where usage per subagent run is recorded and how reliably it can be tied to a task.)
-- [ ] Docs, README with GIFs, sample policy, marketplace listing (`vsce publish`), Open VSX.
+- [x] **Overrides from the board** — tier dropdown on a task → appends an `override` record; "clear override" too. Shows who/when.
+- [x] **Dry-run re-scoring** — edit `routing.yaml` → panel shows every open task whose tier would change, before save. Same as `specsquad dry-run` in CLI.
+- [x] **Policy editing UX** — schema-backed validation and hover docs for `routing.yaml` (JSON Schema registered for the YAML extension). The schema is generated from the same zod schema that validates at runtime, so the two cannot drift; cross-field rules stay in `parsePolicy`, which JSON Schema cannot express.
+- [x] **Cost per task report** — read Claude Code session transcripts for subagent runs, join on task key, show cost by tier. (Needs a spike: where usage per subagent run is recorded and how reliably it can be tied to a task.)
+- [ ] Docs, README with GIFs, sample policy, marketplace listing (`vsce publish`), Open VSX. Done: docs, sample policy, Marketplace listing (0.1.3, hero screenshot). Open: a motion GIF (`docs/demo-gif.md`, `scripts/capture-demo.ps1`) and Open VSX, which needs an `ovsx` dep, a namespace and an `OVSX_PAT` secret — unlike the Marketplace there is no OIDC path.
 
 **Gate 3 — override rate low and stable.**
 
