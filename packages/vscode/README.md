@@ -22,7 +22,7 @@ See your whole OpenSpec plan in one dashboard, and send each task to the right A
 - **Tiers at a glance**: each tier's model, effort and number of open tasks. Click a tier to filter.
 - **Change a task's tier**: pick a tier on any open task. The choice is saved to `.specsquad/decisions.jsonl` with who made it and when; pick "use rules" to undo it.
 - **Next up and Recently finished**: side bar views with the queue and a feed of finished work. The status bar shows the next task.
-- **Routing rules with a preview**: `.specsquad/routing.yaml` gets inline errors, and a line at the top shows how many open tasks your unsaved edit would move to another tier.
+- **Routing rules with a preview**: `.specsquad/routing.yaml` gets inline errors, and a line at the top shows how many open tasks your unsaved edit would move to another tier. With the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) installed you also get completion and hover docs for every field.
 - **Agents**: one agent file per tier, with the model and effort from your rules, opened for you to review and save.
 
 ## Commands

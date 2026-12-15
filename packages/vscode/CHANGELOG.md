@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `.specsquad/routing.yaml` now has completion and hover docs for every field, from a JSON Schema generated from the same rules SpecSquad validates with. Needs the YAML extension (`redhat.vscode-yaml`); inline errors work without it.
+
 ## 0.1.3
 
 - The listing now opens with a screenshot of the board: changes in their status columns, each task's tier and model, and one task pinned to an override.

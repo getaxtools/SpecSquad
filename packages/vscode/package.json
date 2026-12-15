@@ -182,6 +182,12 @@
         }
       }
     },
+    "yamlValidation": [
+      {
+        "fileMatch": ".specsquad/routing.yaml",
+        "url": "./media/routing.schema.json"
+      }
+    ],
     "walkthroughs": [
       {
         "id": "specsquad.start",

@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1,
+      "description": "Policy format version. Always 1."
+    },
+    "default": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "Tier for any task that no rule matches."
+    },
+    "tiers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "haiku",
+                  "sonnet",
+                  "opus",
+                  "fable",
+                  "inherit"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^claude-[a-z0-9][a-z0-9.-]{1,60}$"
+              }
+            ],
+            "description": "Model for this tier: an alias (haiku, sonnet, opus, fable, inherit) or a full id like claude-sonnet-5-5."
+          },
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "description": "Effort level the agent runs at: low, medium, high, xhigh or max."
+          },
+          "description": {
+            "description": "Optional note about when to use this tier. Shown on the board.",
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S} ]*$"
+          }
+        },
+        "required": [
+          "model",
+          "effort"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Named tiers, each mapping to a model and an effort level."
+    },
+    "rules": {
+      "default": [],
+      "description": "Rules are checked in order and the first match wins. A task that matches none gets the default tier.",
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "Tier to use when this rule matches. Must be one of the tiers defined above."
+          },
+          "when": {
+            "type": "object",
+            "properties": {
+              "text_any": {
+                "description": "Match when the task or change text contains any of these words.",
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "paths_any": {
+                "description": "Match when the change touches any of these paths. Globs allow \"*\" inside a segment and \"**\" as a whole segment.",
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "delta_any": {
+                "description": "Match when the change has a spec delta of any of these kinds.",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "removed",
+                    "renamed"
+                  ]
+                }
+              },
+              "tag_any": {
+                "description": "Match when the change carries any of these tags.",
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "size": {
+                "description": "Match on how big the change is.",
+                "type": "object",
+                "properties": {
+                  "min_tasks": {
+                    "description": "Match only when the change has at least this many tasks.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "max_tasks": {
+                    "description": "Match only when the change has at most this many tasks.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "min_deltas": {
+                    "description": "Match only when the change has at least this many spec deltas.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "max_deltas": {
+                    "description": "Match only when the change has at most this many spec deltas.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "description": "Conditions for this rule. A rule needs at least one, and every condition given must hold."
+          },
+          "name": {
+            "description": "Optional label shown as the reason a task got this tier.",
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "tier",
+          "when"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "review": {
+      "description": "Optional review pass after work at the named tiers.",
+      "type": "object",
+      "properties": {
+        "after_tiers": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "description": "Tiers whose tasks get a review pass."
+        },
+        "reviewer": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "description": "Tier the reviewer agent runs at."
+        }
+      },
+      "required": [
+        "after_tiers",
+        "reviewer"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "description": "Optional limits on how SpecSquad dispatches work.",
+      "type": "object",
+      "properties": {
+        "max_parallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Most tasks to run at once (1 to 50)."
+        }
+      },
+      "required": [
+        "max_parallel"
+      ],
+      "additionalProperties": false
+    },
+    "prices": {
+      "description": "Optional prices in USD per million tokens, keyed by model alias or id, so `specsquad report` can show cost.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9.-]{0,60}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "USD per million input tokens."
+          },
+          "output": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "USD per million output tokens."
+          },
+          "cache_write": {
+            "description": "Optional USD per million cache-write tokens.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "cache_read": {
+            "description": "Optional USD per million cache-read tokens.",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "default",
+    "tiers"
+  ],
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/routing.schema.json",
+  "title": "SpecSquad routing policy",
+  "description": "Tiers map to a model and effort level; rules decide which tier each task gets. Reference: https://github.com/getaxtools/SpecSquad/blob/main/docs/policy-reference.md"
+}

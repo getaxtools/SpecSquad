@@ -5,6 +5,7 @@ export { parseTags } from './openspec/tags.js';
 export { loadRepo, loadChange } from './openspec/repo.js';
 export * from './policy/schema.js';
 export * from './policy/load.js';
+export * from './policy/jsonSchema.js';
 export { Router, type Routing, type RoutingSource } from './engine/route.js';
 export * from './decisions/store.js';
 export * from './fs/safeWrite.js';
