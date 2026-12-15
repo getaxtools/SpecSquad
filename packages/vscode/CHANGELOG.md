@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- The listing now opens with a screenshot of the board: changes in their status columns, each task's tier and model, and one task pinned to an override.
+
 ## 0.1.2
 
 - Documentation uses the published name, "SpecSquad for OpenSpec".
