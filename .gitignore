@@ -6,3 +6,7 @@ coverage/
 
 # personal git settings (email, GitHub id)
 .gitconfig.local
+
+# The demo recording writes routing rules into the sample repo; the tests
+# assert the fixture has no policy file, so it must never be committed.
+packages/core/test/fixtures/*/.specsquad/

@@ -40,6 +40,12 @@ param(
   [int]$OutWidth = 1000,
   # Print the window rectangles that look like the Extension Host, then exit.
   [switch]$ShowRegion,
+  # Capture only the window whose title contains this text, and raise it first.
+  # Defaults to the Extension Development Host, so the development window and
+  # the terminal running this script cannot appear in the recording.
+  [string]$Window = 'Extension Development Host',
+  # Capture the whole screen instead of a single window.
+  [switch]$FullScreen,
   # Overwrite an existing demo.gif.
   [switch]$Force
 )
@@ -89,6 +95,14 @@ if ($ShowRegion) {
 # --- preflight -----------------------------------------------------------
 $ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
 if (-not $ffmpeg) {
+  # A terminal opened before the install keeps the old PATH. Re-read it from the
+  # registry rather than making the user restart the shell.
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+              [Environment]::GetEnvironmentVariable('Path', 'User')
+  $ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
+  if ($ffmpeg) { Write-Host "Found ffmpeg after refreshing PATH for this run." -ForegroundColor DarkGray }
+}
+if (-not $ffmpeg) {
   throw "ffmpeg is not on PATH. Install it with:  winget install Gyan.FFmpeg  then open a new terminal."
 }
 
@@ -96,9 +110,30 @@ if ((Test-Path $out) -and -not $Force) {
   throw "$out already exists. Pass -Force to overwrite it."
 }
 
-# Default to the whole primary screen: a maximized Extension Host window fills
-# it, and scaling the result to $OutWidth keeps the board's real proportions.
-if ($Width -le 0 -or $Height -le 0) {
+# Prefer capturing the Extension Host window alone: a full-screen capture picks
+# up the development window and this terminal whenever focus moves.
+$targetTitle = $null
+if (-not $FullScreen -and ($Width -le 0 -or $Height -le 0)) {
+  $proc = Get-Process -Name Code -ErrorAction SilentlyContinue |
+    Where-Object { $_.MainWindowTitle -like "*$Window*" } | Select-Object -First 1
+  if ($proc) {
+    $targetTitle = $proc.MainWindowTitle
+    Write-Host "Found window: $targetTitle" -ForegroundColor Cyan
+    # Raise it so it is not behind this terminal when the capture starts.
+    try {
+      Add-Type -AssemblyName Microsoft.VisualBasic
+      [Microsoft.VisualBasic.Interaction]::AppActivate($proc.Id)
+      Start-Sleep -Milliseconds 400
+    } catch {
+      Write-Warning "could not raise the window; click it during the countdown."
+    }
+  } else {
+    Write-Warning "no VS Code window matching '$Window'. Press F5 first, or pass -FullScreen."
+    Write-Warning "falling back to the whole primary screen."
+  }
+}
+
+if (-not $targetTitle -and ($Width -le 0 -or $Height -le 0)) {
   Add-Type -AssemblyName System.Windows.Forms
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   if ($Width -le 0) { $Width = $b.Width }
@@ -119,7 +154,8 @@ try {
   # --- countdown ---------------------------------------------------------
   if ($Delay -gt 0) {
     Write-Host ""
-    Write-Host "Recording ${Seconds}s of ${Width}x${Height} at ($X,$Y) in..." -ForegroundColor Cyan
+    $what = if ($targetTitle) { "the '$Window' window" } else { "${Width}x${Height} at ($X,$Y)" }
+    Write-Host "Recording ${Seconds}s of $what in..." -ForegroundColor Cyan
     for ($i = $Delay; $i -gt 0; $i--) {
       Write-Host "  $i" -ForegroundColor Yellow
       Start-Sleep -Seconds 1
@@ -128,15 +164,25 @@ try {
   Write-Host "RECORDING - run the five shots now." -ForegroundColor Green
 
   # --- capture (lossless, so the encode step decides quality) -------------
-  & ffmpeg -hide_banner -loglevel error -y `
-    -f gdigrab -framerate $Fps -offset_x $X -offset_y $Y -video_size "${Width}x${Height}" `
-    -t $Seconds -i desktop -c:v libx264 -preset ultrafast -qp 0 $raw
+  if ($targetTitle) {
+    # Window mode follows the window, so the terminal and the development
+    # window stay out of frame even if focus moves.
+    & ffmpeg -hide_banner -loglevel error -y `
+      -f gdigrab -framerate $Fps -t $Seconds -i "title=$targetTitle" `
+      -c:v libx264 -preset ultrafast -qp 0 $raw
+  } else {
+    & ffmpeg -hide_banner -loglevel error -y `
+      -f gdigrab -framerate $Fps -offset_x $X -offset_y $Y -video_size "${Width}x${Height}" `
+      -t $Seconds -i desktop -c:v libx264 -preset ultrafast -qp 0 $raw
+  }
   if ($LASTEXITCODE -ne 0) { throw "ffmpeg capture failed with exit code $LASTEXITCODE" }
 
   Write-Host "Captured. Encoding the GIF..." -ForegroundColor Cyan
 
   # --- palette pass: far better colour than a naive gif encode ------------
-  $scale = "scale=${OutWidth}:-1:flags=lanczos"
+  # -2 keeps the aspect ratio but rounds the height to an even number: a window
+  # capture can be any size, and an odd dimension breaks some filters.
+  $scale = "scale=${OutWidth}:-2:flags=lanczos"
   & ffmpeg -hide_banner -loglevel error -y -i $raw `
     -vf "$scale,palettegen=stats_mode=diff" $palette
   if ($LASTEXITCODE -ne 0) { throw "ffmpeg palettegen failed with exit code $LASTEXITCODE" }

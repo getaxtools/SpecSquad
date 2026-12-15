@@ -2,10 +2,9 @@
 
 See your whole OpenSpec plan in one dashboard, and send each task to the right AI model and effort level from routing rules you review in git.
 
-<!-- Uncomment once media/demo.gif is on main. Keep the URL absolute: vsce resolves
-     relative image paths against the repo root. See docs/demo-gif.md.
-![The SpecSquad board: changes in status columns, filtering by tier, and overriding one task's tier](https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/demo.gif)
--->
+<!-- Hero: a still of the board. vsce resolves relative image paths against the
+     repo root, so this URL stays absolute. See docs/demo-gif.md. -->
+![The SpecSquad board: changes in status columns, each task's tier and model, and one task pinned to an override](https://raw.githubusercontent.com/getaxtools/SpecSquad/main/packages/vscode/media/board.png)
 
 **Nothing happens without you.** SpecSquad never edits your OpenSpec files, never starts another program and never connects to the network. It writes only `.specsquad/`, and agent files open as unsaved editors for you to review and save.
 

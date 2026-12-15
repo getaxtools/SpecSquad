@@ -30,6 +30,16 @@ and the root `README.md` until that file exists on `main`.
    frame for a listing that sells reviewable routing rules, and it costs a band
    of vertical space. This writes `.specsquad/routing.yaml` only; `pinned`
    depends on `decisions.jsonl`, so shot 4 still works.
+
+   **Delete the fixture's `.specsquad/` once you have the GIF.** Several CLI
+   tests assert that fixture has no policy file and fail while it exists:
+
+   ```sh
+   rm -rf packages/core/test/fixtures/basic/.specsquad
+   ```
+
+   It is gitignored, so it cannot be committed by accident, but it still breaks
+   a local test run.
 4. Theme: Dark Modern. Zoom in two steps (`Ctrl+=` twice) — at 1000 px the default
    13 px board text is unreadable.
 5. Close the side bar (`Ctrl+B`) and panel (`Ctrl+J`). The board should own the frame.
