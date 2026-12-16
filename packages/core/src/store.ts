@@ -86,6 +86,11 @@ export class ProjectStore {
     });
   }
 
+  /** Apply one batch from a watcher: a full reload, or just the paths it names. */
+  applyFlush(flush: { paths: Iterable<string>; full: boolean }): Promise<Project | undefined> {
+    return flush.full ? this.load() : this.applyChanges(flush.paths);
+  }
+
   /** Apply a batch of changed repo-relative paths. Unknown paths are ignored. */
   applyChanges(relPaths: Iterable<string>): Promise<Project | undefined> {
     const impacts = [...relPaths].map(classifyPath).filter((i) => i.kind !== 'none');

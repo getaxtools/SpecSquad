@@ -12,6 +12,7 @@ export * from './fs/safeWrite.js';
 export * from './agents/generate.js';
 export * from './project.js';
 export * from './store.js';
+export * from './watchBatch.js';
 export * from './dryrun.js';
 export * from './usage.js';
 export * from './names.js';

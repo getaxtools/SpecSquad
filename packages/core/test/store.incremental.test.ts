@@ -461,3 +461,28 @@ describe('buildRecent', () => {
     });
   });
 });
+
+describe('ProjectStore.applyFlush', () => {
+  it('reloads everything when the batch asks for a full reload', async () => {
+    await withCopy(async (dir) => {
+      const s = new ProjectStore(dir);
+      await s.load();
+      // Add a change and name none of its paths: only a full reload can see it.
+      await w(dir, 'openspec/changes/add-zzz/tasks.md', '## 1. A\n- [ ] 1.1 Something new\n');
+      await s.applyFlush({ paths: [], full: true });
+      expect(s.project!.changes.map((c) => c.id)).toContain('add-zzz');
+      await expectFresh(s, dir, 'after a full flush');
+    });
+  });
+
+  it('applies only the named paths when the batch is not full', async () => {
+    await withCopy(async (dir) => {
+      const s = new ProjectStore(dir);
+      await s.load();
+      await w(dir, 'openspec/changes/add-yyy/tasks.md', '## 1. A\n- [ ] 1.1 Unseen\n');
+      // The new folder is not named, so an incremental flush must not pick it up.
+      await s.applyFlush({ paths: ['openspec/changes/add-auth/tasks.md'], full: false });
+      expect(s.project!.changes.map((c) => c.id)).not.toContain('add-yyy');
+    });
+  });
+});

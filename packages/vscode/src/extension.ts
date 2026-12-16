@@ -1,13 +1,12 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
-import { ProjectStore, appendDecision, cleanName, planAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
+import { Batcher, ProjectStore, appendDecision, cleanName, planAgents, loadPolicy, safeWriteFile, DEFAULT_POLICY_YAML, DECISIONS_PATH, POLICY_PATH, PolicyError } from '@specsquad/core';
 import { toBoardModel, type BoardModel } from './model.js';
 import { BoardPanel, type BoardHost } from './board.js';
 import type { DashboardAction } from './messages.js';
 import { NextUpProvider, RecentProvider } from './trees.js';
 import { registerPolicyEditor, showUsageReport } from './policyEditor.js';
 
-const DEBOUNCE_MS = 250;
 const WALKTHROUGH = 'getaxtools.specsquad-vscode#specsquad.start';
 
 /** What exists once a folder with openspec/ is loaded. */
@@ -69,21 +68,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     session = { folder, root, store, model: toBoardModel(undefined), reload, showDryRun: policy.showDryRun };
 
     // Batch file events: re-read only touched change folders / policy / decisions.
-    const pending = new Set<string>();
-    let timer: NodeJS.Timeout | undefined;
+    // The batching policy (idle delay, the deadline that keeps a busy tree from
+    // starving the flush, the cap that falls back to a full reload) is core's,
+    // shared with the CLI's watch command.
+    const batcher = new Batcher(async (f) => {
+      try {
+        await store.applyFlush(f);
+      } catch (e) {
+        output.appendLine(`update failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      publish();
+    });
     const onFs = (uri: vscode.Uri) => {
-      pending.add(path.relative(root, uri.fsPath).split(path.sep).join('/'));
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const batch = [...pending];
-        pending.clear();
-        try {
-          await store.applyChanges(batch);
-        } catch (e) {
-          output.appendLine(`update failed: ${(e as Error).message}`);
-        }
-        publish();
-      }, DEBOUNCE_MS);
+      batcher.add(path.relative(root, uri.fsPath).split(path.sep).join('/'));
     };
     for (const glob of ['openspec/changes/**', '.specsquad/*']) {
       const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob));
@@ -92,7 +89,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       w.onDidDelete(onFs);
       context.subscriptions.push(w);
     }
-    context.subscriptions.push(policy.disposable, { dispose: () => clearTimeout(timer) });
+    context.subscriptions.push(policy.disposable, { dispose: () => batcher.stop() });
     await vscode.commands.executeCommand('setContext', 'specsquad.active', true);
     status.show();
     await reload();
