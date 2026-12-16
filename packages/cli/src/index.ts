@@ -25,7 +25,10 @@ import {
   buildUsageReport,
   formatDryRun,
   formatUsageReport,
+  ProjectStore,
+  type Flush,
 } from '@specsquad/core';
+import { startWatch } from './watch.js';
 
 const HELP = `specsquad — OpenSpec plan + per-task Claude model routing
 
@@ -36,6 +39,7 @@ Commands:
   validate                 Check the routing policy
   list                     Show changes, status and task tiers
   next                     Show the next task(s) to run and their tier
+  watch                    Reprint the queue as the repo changes (Ctrl-C to stop)
   explain <task>           Show why a task got its tier
   gen-agents               Write .claude/agents/specsquad-<tier>.md from the policy
   override <task> <tier>   Pin a task to a tier (written to .specsquad/decisions.jsonl)
@@ -50,7 +54,7 @@ Commands:
 
 Options:
   --cwd <dir>     Repo root (default: current directory)
-  --json          Machine-readable output
+  --json          Machine-readable output (watch: one JSON object per line)
   --all           next: show the whole queue
   --by <name>     Who made the decision (default: $USER)
   --dry-run       gen-agents: show what would change
@@ -63,9 +67,26 @@ type Opts = { cwd: string; json: boolean; all: boolean; by: string; dryRun: bool
 
 class UsageError extends Error {}
 
-/** Repo text can carry terminal escape sequences; neutralise control characters (keep \n and \t). */
+/**
+ * Format characters, line/paragraph separators, soft hyphen (U+00AD) and the Braille blank (U+2800).
+ *
+ * Zero-width joiner and non-joiner (U+200C, U+200D) are kept, though they are \p{Cf} too: they
+ * join rather than reorder, and removing them would break emoji sequences and ordinary Persian,
+ * Arabic and Devanagari words in task text.
+ */
+const REORDERING = /(?![\u200c\u200d])[\p{Cf}\p{Zl}\p{Zp}\u00ad\u2800]/gu;
+
+/**
+ * Repo text can carry terminal escape sequences; neutralise control characters (keep \n and \t).
+ *
+ * Also removes characters that render as nothing or reorder what follows (zero-width spaces, bidi
+ * overrides and isolates, the BOM, soft hyphen, line/paragraph separators). Those are not control
+ * characters, so they survive the first pass, but a task text or tier name containing them can
+ * read on screen as a different task or a different tier — which matters most in `watch`, the one
+ * command that redraws the same lines repeatedly.
+ */
 export function termSafe(s: string): string {
-  return s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '�');
+  return s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '�').replace(REORDERING, '');
 }
 
 function out(opts: Opts, data: unknown, text: () => string): void {
@@ -206,6 +227,9 @@ async function run(cmd: string | undefined, args: string[], opts: Opts): Promise
       out(opts, rep, () => formatUsageReport(rep));
       return 0;
     }
+    case 'watch': {
+      return await watchCommand(root, opts);
+    }
     case 'review': {
       const p = await loadProject(root);
       const [changeId, outcome] = args;
@@ -222,6 +246,118 @@ async function run(cmd: string | undefined, args: string[], opts: Opts): Promise
     default:
       throw new UsageError(`unknown command "${cmd}"`);
   }
+}
+
+/** One queue snapshot, as human text. Repo-derived text is sanitised by the caller. */
+function formatQueue(p: Project): string {
+  const lines: string[] = [];
+  const counts = new Map<string, number>();
+  for (const c of p.changes) counts.set(c.status, (counts.get(c.status) ?? 0) + 1);
+  const summary = STATUS_ORDER.filter((s) => counts.get(s)).map((s) => `${counts.get(s)} ${s.replace('_', ' ')}`);
+  lines.push(summary.length ? summary.join(' · ') : 'no OpenSpec changes found');
+  for (const e of p.queue.slice(0, 5)) {
+    const t = e.task;
+    lines.push(`  ${e.rank}. ${t.changeId}#${t.number || '?'}  ${t.routing.tier} (${t.routing.model}, ${t.routing.effort})  ${t.text}`);
+  }
+  if (p.queue.length > 5) lines.push(`  … and ${p.queue.length - 5} more`);
+  if (!p.queue.length) lines.push('  nothing to do: no ready or in-progress tasks');
+  for (const o of p.orphans) lines.push(`  warning: override ${o.taskKey} -> ${o.tier}: ${o.problem}`);
+  for (const w of p.warnings) lines.push(`  warning: ${w.file}${w.line ? `:${w.line}` : ''}: ${w.message}`);
+  return lines.join('\n');
+}
+
+/**
+ * `watch`: keep the project loaded and reprint the queue as the repo changes.
+ *
+ * Read-only, like every other command. Emits a whole snapshot per update and
+ * never a partial one, so a `--json` consumer can act on any single line.
+ */
+async function watchCommand(root: string, opts: Opts): Promise<number> {
+  const changesDir = path.join(root, 'openspec', 'changes');
+  const hasChanges = await fs.stat(changesDir).then((s) => s.isDirectory(), () => false);
+  if (!hasChanges) throw new UsageError('no openspec/changes folder here (run this in an OpenSpec repo, or pass --cwd)');
+
+  const store = new ProjectStore(root);
+  const write = (s: string) => process.stdout.write(termSafe(s) + '\n');
+
+  /** A snapshot is a whole record: `ok:false` when this update could not be read. */
+  const emit = (reason: string, failure?: string): void => {
+    const p = store.project;
+    const problem = failure ?? store.error?.message;
+    if (opts.json) {
+      const data = p && !problem
+        ? { ok: true, reason, ts: new Date().toISOString(), queue: p.queue.map((e) => ({ rank: e.rank, queueReason: e.reason, ...taskJson(e.task) })), changes: p.changes.map((c) => ({ id: c.id, status: c.status, done: c.done, total: c.total })), orphans: p.orphans, warnings: p.warnings }
+        : { ok: false, reason, ts: new Date().toISOString(), error: problem ?? 'project could not be loaded' };
+      // One JSON object per line. JSON.stringify escapes control characters but
+      // passes bidi and zero-width characters through as themselves, so repo
+      // text is sanitised on the way in: a consumer that prints a task text to
+      // a terminal gets the same protection the human output has.
+      process.stdout.write(JSON.stringify(data, (_k, v) => (typeof v === 'string' ? termSafe(v) : v)) + '\n');
+      return;
+    }
+    if (!p || problem) {
+      write(`[${reason}] error: ${problem ?? 'project could not be loaded'}`);
+      return;
+    }
+    write(`[${reason}] ${formatQueue(p)}`);
+  };
+
+  let code = 0;
+  let done: (() => void) | undefined;
+  const finished = new Promise<void>((resolve) => (done = resolve));
+  let started = false;
+
+  // The watchers go up before the first read. Loading first would lose any edit
+  // made between that read and the watchers becoming live: nothing rescans, so
+  // the queue would stay stale while the command claimed to be watching.
+  // Batcher coalesces whatever arrives meanwhile, and ProjectStore serialises
+  // the load against the first update, so the batch simply flushes after it.
+  const handle = await startWatch({
+    root,
+    onFlush: async (f: Flush) => {
+      let failure: string | undefined;
+      try {
+        await store.applyFlush(f);
+      } catch (e) {
+        // Keep watching: a transient read error must not end the session.
+        failure = e instanceof Error ? e.message : String(e);
+      }
+      // Updates that beat the initial load are folded into it, not printed before it.
+      if (started) emit('update', failure);
+    },
+    onGone: (reason) => {
+      process.stderr.write(`specsquad: ${termSafe(reason)}\n`);
+      code = 1;
+      done?.();
+    },
+  });
+
+  const stop = () => {
+    code = 0;
+    done?.();
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+
+  await store.load();
+  started = true;
+  emit('initial');
+
+  if (!opts.json) write('watching for changes (Ctrl-C to stop)');
+  try {
+    await finished;
+  } finally {
+    handle.close();
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+  }
+  // A recursive fs.watch keeps the event loop alive even after close(), so setting
+  // process.exitCode alone would hang here. Flush stdout, then leave deliberately.
+  await new Promise<void>((resolve) => {
+    if (process.stdout.write('')) resolve();
+    else process.stdout.once('drain', () => resolve());
+  });
+  process.exit(code);
 }
 
 async function main(): Promise<number> {

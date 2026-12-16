@@ -30,7 +30,7 @@ Everything is read-only against OpenSpec files. SpecSquad writes only `.specsqua
 | YAML / schema | `yaml` + `zod` | Clear error messages with line numbers for a bad policy file |
 | Globs | `picomatch` | `paths_any` rules |
 | Markdown | Line-based parser for `tasks.md`; `remark` only if needed | tasks.md is a simple checkbox list; a full AST is overkill |
-| Watcher | `vscode.workspace.createFileSystemWatcher` in the extension, `chokidar` in CLI watch mode | Native in each host |
+| Watcher | `vscode.workspace.createFileSystemWatcher` in the extension, Node's recursive `fs.watch` in CLI watch mode | Native in each host. `chokidar` was planned, but Node 20+ watches recursively on all three platforms, and the CLI stays dependency-free apart from core |
 | MCP | `@modelcontextprotocol/sdk`, stdio transport | Standard for Claude Code |
 | Webview UI | Plain TypeScript + DOM (`textContent` only) + CSS using VS Code theme variables | No framework dependency (~6 KB bundle), no innerHTML, looks native in light/dark/high-contrast |
 
@@ -134,7 +134,7 @@ Each phase ends in a gate from the spec. Work inside a phase is listed in build 
 - [x] **Routing engine** — signal extraction, rule matching (first match wins), override → rule → default, human-readable `reason`.
 - [x] **Decisions store** — append, fold to current state, orphan detection.
 - [x] **Subagent generator** — `specsquad gen-agents` writes `.claude/agents/specsquad-{tier}.md` (+ reviewer). Body tells the agent: implement exactly one task, tick its checkbox, keep OpenSpec files valid. Files carry a "generated — do not edit" header; regenerated when the policy changes.
-- [x] **CLI** — `init`, `validate`, `list`, `next --json`, `explain <task>`, `gen-agents`, `override`, `clear`, `record`, `review`, `dry-run`, `report`. **`watch` is not built**: core's `ProjectStore` does the incremental work the VS Code extension uses, but nothing exposes it from the CLI.
+- [x] **CLI** — `init`, `validate`, `list`, `next --json`, `explain <task>`, `gen-agents`, `override`, `clear`, `record`, `review`, `dry-run`, `report`, `watch`. `watch` reprints the queue as the repo changes (`--json` gives one snapshot object per line) on top of core's `ProjectStore`.
 - [x] **Orchestrator glue** — a short snippet for the existing orchestration skill: call `specsquad next --json`, dispatch to `subagent_type: specsquad-<tier>`, then `specsquad record`.
 - [ ] **Run it** on one real long-running OpenSpec project for 1–2 weeks with a hand-tuned policy. Capture baseline: tasks per tier, rework, cost per task where available. Blocked on a real project, not on code.
 

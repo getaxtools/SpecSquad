@@ -33,7 +33,10 @@ npm run build
 node packages/cli/dist/index.js --cwd <your-openspec-repo> init
 node packages/cli/dist/index.js --cwd <your-openspec-repo> gen-agents
 node packages/cli/dist/index.js --cwd <your-openspec-repo> next
+node packages/cli/dist/index.js --cwd <your-openspec-repo> watch
 ```
+
+`watch` keeps reading the repo and reprints the queue as `openspec/` and `.specsquad/` change, until you stop it with Ctrl-C; `watch --json` emits one snapshot object per line for scripting. Like every other command it only reads your OpenSpec files.
 
 - **Policy:** [docs/policy-reference.md](docs/policy-reference.md)
 - **Plan and roadmap:** [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)
