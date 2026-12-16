@@ -128,7 +128,7 @@ describe('repo loading edge cases', () => {
     await put(d, 'openspec/changes/c/proposal.md', '# c');
     await put(d, 'openspec/changes/c/tasks.md', '- [ ] a\n'.repeat(400_000));
     const r = await loadRepo(d);
-    expect(r.warnings.some((w) => w.message.includes('skipped: larger'))).toBe(true);
+    expect(r.warnings.some((w) => w.message.includes('larger than'))).toBe(true);
     expect(r.changes[0]!.tasks).toEqual([]);
   });
 });

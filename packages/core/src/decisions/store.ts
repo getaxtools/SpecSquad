@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as z from 'zod/mini';
 import '../zod.js';
 import { safeAppendFile } from '../fs/safeWrite.js';
+import { MAX_FILE_BYTES, tooBigMessage } from '../fs/limits.js';
 import { TIER_NAME } from '../policy/schema.js';
 import type { ParseWarning } from '../types.js';
 
@@ -57,7 +58,14 @@ export async function readDecisions(root: string): Promise<DecisionsState> {
   const warnings: ParseWarning[] = [];
   let src = '';
   try {
-    src = await fs.readFile(file, 'utf8');
+    // Append-only, so this file is the one most likely to grow without anyone
+    // noticing; watch re-reads it on every flush.
+    const st = await fs.lstat(file);
+    if (st.size > MAX_FILE_BYTES) {
+      warnings.push({ file: DECISIONS_PATH, message: tooBigMessage(st.size) });
+    } else if (st.isFile()) {
+      src = await fs.readFile(file, 'utf8');
+    }
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }

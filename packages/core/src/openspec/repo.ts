@@ -5,15 +5,14 @@ import { parseDeltas } from './deltas.js';
 import { parseTags } from './tags.js';
 import { parseTasks } from './tasks.js';
 import { extractPaths } from './text.js';
-
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
+import { MAX_FILE_BYTES, tooBigMessage } from '../fs/limits.js';
 
 async function readIfExists(file: string, warnings: ParseWarning[], root: string): Promise<string | undefined> {
   try {
     const st = await fs.lstat(file);
     if (!st.isFile()) return undefined;
     if (st.size > MAX_FILE_BYTES) {
-      warnings.push({ file: rel(root, file), message: `skipped: larger than ${MAX_FILE_BYTES} bytes` });
+      warnings.push({ file: rel(root, file), message: tooBigMessage(st.size) });
       return undefined;
     }
     return await fs.readFile(file, 'utf8');
