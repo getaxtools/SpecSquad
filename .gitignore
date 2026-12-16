@@ -10,3 +10,9 @@ coverage/
 # The demo recording writes routing rules into the sample repo; the tests
 # assert the fixture has no policy file, so it must never be committed.
 packages/core/test/fixtures/*/.specsquad/
+
+# SpecSquad now plans its own work, so the CLI gets run at the repo root.
+# These are its outputs: the dogfood test asserts the built-in policy is in
+# use, and a committed policy here would quietly change what it tests.
+/.specsquad/
+/.claude/agents/specsquad-*.md

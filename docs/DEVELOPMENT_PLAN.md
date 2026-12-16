@@ -70,7 +70,8 @@ auto-pilot/
 type Change = {
   id: string;                    // folder name
   archived: boolean; archivedAt?: string;
-  proposal?: string; design?: string;
+  hasProposal: boolean; hasDesign: boolean;   // presence only: bodies are not held in memory
+  designPaths: string[];                      // paths named in design.md, for `paths_any` rules
   deltas: { capability: string; kind: 'added' | 'modified' | 'removed' | 'renamed'; count: number }[];
   tags: string[];                // from proposal front matter or a `Tags:` line (to be decided, see §9)
   tasks: Task[];
@@ -122,8 +123,8 @@ Each phase ends in a gate from the spec. Work inside a phase is listed in build 
 ### Phase 0 — Setup (≈2–3 days)
 
 - [x] `git init`, workspaces, TS config, lint/format, vitest, CI (GitHub Actions: build + test on Windows and Linux).
-- [ ] `openspec init` in this repo; write Phase 1 as OpenSpec changes so SpecSquad plans its own build (dogfood from day one). Not done: this repo has no `openspec/`, so SpecSquad has never planned its own build.
-- [ ] Build fixture repos: minimal change, multi-section tasks, archived changes, spec deltas of each kind, malformed tasks.md, Windows line endings. Partly done: `basic` and `legacy-zod` exist and the cases above are covered by unit fixtures rather than whole repos.
+- [x] `openspec init` in this repo; write Phase 1 as OpenSpec changes so SpecSquad plans its own build (use the tool on itself). `openspec/` now holds one change describing this work, so `specsquad list`, `next` and `watch` answer questions about SpecSquad itself. Deliberately thin: git history already records delivered work, so finished changes are not re-told here as archive folders.
+- [x] Fixture repos: `basic` and `legacy-zod`, plus unit fixtures. **Decided against more whole repos.** The cases this item listed are covered by unit fixtures in `core/test/edge.test.ts` (every delta kind, malformed `tasks.md`, CRLF); rebuilding them as repos would add maintenance without adding coverage. "A real repo that is not a fixture" is covered instead by this repo's own `openspec/`, read in `core/test/dogfood.test.ts`.
 - [x] Spike: confirm exact OpenSpec on-disk format and which commands give JSON (`openspec list`, `openspec show --json`, `openspec validate`). Decide parse-files vs shell-out per field.
 - [x] Spike: confirm Claude Code subagent frontmatter — `model` aliases, `effort` values and which models accept which effort levels. Record the findings in `docs/policy-reference.md`.
 
@@ -174,7 +175,7 @@ OpenSpec stores (plans in a separate repo), paid team tier, running agents from 
 - **Policy:** every schema error has a test with the expected message.
 - **CLI/MCP:** snapshot JSON output; MCP tested with the SDK's in-memory client.
 - **Extension:** a handful of `@vscode/test-electron` smoke tests (activate, board renders, override writes a record). UI logic stays in core so it doesn't need the editor to test.
-- **Safety check in CI:** after any SpecSquad command, `openspec validate` on the fixture repo still passes and no file outside `.specsquad/` and `.claude/agents/specsquad-*` changed.
+- **Safety check:** write confinement is enforced in `core/src/fs/safeWrite.ts` and covered by unit tests that assert nothing outside `.specsquad/` and `.claude/agents/specsquad-*` changes. Not yet a CI step: now that this repo has its own `openspec/`, a `git diff --exit-code openspec/` guard after the test run would enforce the read-only promise mechanically.
 
 ---
 
