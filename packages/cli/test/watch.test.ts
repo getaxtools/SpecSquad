@@ -296,7 +296,13 @@ describe('watch command', () => {
     await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
     const code = await Promise.race([w.exited, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), 25000))]);
     expect(code).toBe(1);
-    expect(w.err).toContain('no longer exists');
+    // Either message is a correct report of the same event, and which one
+    // arrives is a race: `rm -rf` can make the watcher scan a subfolder that
+    // has just gone, which surfaces as an ENOENT `error` before the root's own
+    // deletion is seen. Measured on Linux CI, where both have been observed on
+    // the same code. What matters is that it stopped and said why.
+    expect(w.err).toMatch(/no longer exists|can no longer be watched/);
+    expect(w.err).toContain('openspec/changes');
     // It must not have spewed output while the tree churned.
     expect(lines(w.out).length).toBeLessThan(200);
   }, 30000);
