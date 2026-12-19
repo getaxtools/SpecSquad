@@ -1,6 +1,7 @@
 {
   "name": "specsquad",
   "version": "0.1.0",
+  "private": true,
   "description": "SpecSquad CLI: OpenSpec plan and per-task Claude model routing",
   "type": "module",
   "license": "MIT",

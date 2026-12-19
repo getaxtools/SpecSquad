@@ -64,6 +64,13 @@ inside it, and says its `routing.yaml` decides each task's model and effort.
 The choice is remembered for you, not for the workspace, so it applies wherever
 you open the editor.
 
+So that a chosen folder is there without you clicking anything, SpecSquad now
+starts in every window rather than only in one that contains `openspec/`. It
+does nothing in a window with no plan but register its commands, and it never
+interrupts you at startup: a folder you have not confirmed stays closed until
+you ask for it. If you would rather it only ran in your OpenSpec repos, disable
+it for the other workspace from the Extensions view.
+
 ## What SpecSquad reads and writes
 
 - **Reads** the `openspec/` folder, `.specsquad/routing.yaml` and `.specsquad/decisions.jsonl` in the plan folder: the open workspace, or the folder you chose.

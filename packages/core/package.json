@@ -1,6 +1,7 @@
 {
   "name": "@specsquad/core",
   "version": "0.1.0",
+  "private": true,
   "description": "SpecSquad core: OpenSpec parser, routing policy and engine",
   "type": "module",
   "license": "MIT",

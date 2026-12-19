@@ -32,6 +32,28 @@ describe.skipIf(!existsSync(BUNDLE))('built extension bundle', () => {
     expect(src).not.toMatch(/Read, Grep, Glob, Bash/);
   });
 
+  it('makes no network call and starts no process', () => {
+    // The two rules this project states plainly ("No network calls", "child
+    // processes with argument arrays only" — and the extension starts none at
+    // all). Asserted on the bundle rather than the sources, so a dependency
+    // cannot bring either in: a release audit found the bundle clean by hand,
+    // and this keeps it that way.
+    const src = readFileSync(BUNDLE, 'utf8');
+    expect(src).not.toMatch(/require\(["'](node:)?child_process["']\)/);
+    expect(src).not.toMatch(/require\(["'](node:)?(net|http|https|tls|dgram|dns)["']\)/);
+    expect(src).not.toMatch(/\bfetch\s*\(/);
+    expect(src).not.toMatch(/XMLHttpRequest|WebSocket|EventSource/);
+    expect(src).not.toMatch(/\bexecFile\b|\bspawnSync\b|\bexecSync\b/);
+  });
+
+  it('writes the clipboard but never reads it', () => {
+    // Copy Next Task and Copy Command write; nothing should read what the user
+    // last copied, which could be anything.
+    const src = readFileSync(BUNDLE, 'utf8');
+    expect(src).toMatch(/clipboard\.writeText/);
+    expect(src).not.toMatch(/clipboard\.readText/);
+  });
+
   it('keeps zod error messages in English at runtime (config(en()) survives bundling)', async () => {
     const d = await mkdtemp(path.join(tmpdir(), 'specsquad-bundle-'));
     try {

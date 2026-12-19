@@ -1,6 +1,7 @@
 {
   "name": "@specsquad/mcp",
   "version": "0.1.0",
+  "private": true,
   "description": "SpecSquad MCP server: exposes the OpenSpec plan and per-task routing to Claude Code",
   "type": "module",
   "license": "MIT",
