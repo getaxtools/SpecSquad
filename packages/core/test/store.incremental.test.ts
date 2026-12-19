@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProjectStore, appendDecision, buildRecent, classifyPath, findTask, loadProject, type Project } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
 async function withCopy(fn: (dir: string) => Promise<void>, fixture = FIXTURE) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-inc-'));
+  const dir = await mkdtempReal('specsquad-inc-');
   await cp(fixture, dir, { recursive: true });
   try {
     await fn(dir);
@@ -276,7 +276,7 @@ describe('ProjectStore incremental == fresh load', () => {
   });
 
   it('repo with no openspec folder: loads empty, then picks up a new openspec tree', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-empty-'));
+    const dir = await mkdtempReal('specsquad-empty-');
     try {
       const s = new ProjectStore(dir);
       const p = await s.load();

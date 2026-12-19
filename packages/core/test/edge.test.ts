@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile, readFile, cp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile, readFile, cp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -17,6 +16,7 @@ import {
   readDecisions,
   type PolicyIssue,
 } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 const dirs: string[] = [];
@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 async function tmp(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-edge-'));
+  const d = await mkdtempReal('specsquad-edge-');
   dirs.push(d);
   return d;
 }

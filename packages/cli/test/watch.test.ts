@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
+import { cp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { watch as fsWatch } from 'node:fs';
 import { startWatch } from '../src/watch.js';
+import { mkdtempReal } from '@test/tmp';
 
 type FakeWatcher = { close: () => void; on: () => void };
 
@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 async function tmpCopy(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-watch-'));
+  const d = await mkdtempReal('specsquad-watch-');
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   return d;
@@ -106,10 +106,6 @@ async function snapshot(root: string): Promise<Map<string, string>> {
   return m;
 }
 
-
-
-
-
 describe('startWatch', () => {
   it('creates one watcher per existing folder and never more', async () => {
     const dir = await tmpCopy();
@@ -122,7 +118,7 @@ describe('startWatch', () => {
   });
 
   it('skips a folder that does not exist rather than throwing', async () => {
-    const d = await mkdtemp(path.join(tmpdir(), 'specsquad-watch-bare-'));
+    const d = await mkdtempReal('specsquad-watch-bare-');
     dirs.push(d);
     await mkdir(path.join(d, 'openspec', 'changes'), { recursive: true });
     const { watchFn, made } = fakeWatchFn();
@@ -189,7 +185,7 @@ describe('watch command', () => {
   }, 30000);
 
   it('exits 2 outside an OpenSpec repo without spinning', async () => {
-    const d = await mkdtemp(path.join(tmpdir(), 'specsquad-watch-empty-'));
+    const d = await mkdtempReal('specsquad-watch-empty-');
     dirs.push(d);
     const r = spawnSync(process.execPath, [CLI, 'watch', '--cwd', d], { encoding: 'utf8', timeout: 10000 });
     expect(r.status).toBe(2);

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, readdir, rm, writeFile, mkdir, stat } from 'node:fs/promises';
+import { cp, readFile, readdir, rm, writeFile, mkdir, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mkdtempReal } from '@test/tmp';
 
 const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
@@ -15,14 +15,14 @@ afterEach(async () => {
 });
 
 async function tmpCopy(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-cli-'));
+  const d = await mkdtempReal('specsquad-cli-');
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   return d;
 }
 
 async function emptyDir(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-cli-empty-'));
+  const d = await mkdtempReal('specsquad-cli-empty-');
   dirs.push(d);
   return d;
 }

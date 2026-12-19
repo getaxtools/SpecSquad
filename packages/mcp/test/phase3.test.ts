@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 
@@ -25,7 +25,7 @@ const decisions = async () =>
   (await readFile(path.join(dir, '.specsquad/decisions.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), 'specsquad-mcp3-'));
+  dir = await mkdtempReal('specsquad-mcp3-');
   await cp(FIXTURE, dir, { recursive: true });
   const server = createServer(dir, { by: 'test' });
   const [a, b] = InMemoryTransport.createLinkedPair();

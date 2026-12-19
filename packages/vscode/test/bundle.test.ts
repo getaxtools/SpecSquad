@@ -6,11 +6,11 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { mkdtempReal } from '@test/tmp';
 
 const BUNDLE = fileURLToPath(new URL('../dist/extension.js', import.meta.url));
 const RUNNER = fileURLToPath(new URL('./fixtures/run-bundle.cjs', import.meta.url));
@@ -55,7 +55,7 @@ describe.skipIf(!existsSync(BUNDLE))('built extension bundle', () => {
   });
 
   it('keeps zod error messages in English at runtime (config(en()) survives bundling)', async () => {
-    const d = await mkdtemp(path.join(tmpdir(), 'specsquad-bundle-'));
+    const d = await mkdtempReal('specsquad-bundle-');
     try {
       await cp(FIXTURE, d, { recursive: true });
       await mkdir(path.join(d, '.specsquad'), { recursive: true });

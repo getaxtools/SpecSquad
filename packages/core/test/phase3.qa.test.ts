@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, open, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, open, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -23,6 +22,7 @@ import {
   scanSubagentRuns,
   type SubagentRun,
 } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
@@ -31,7 +31,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 async function tmp(prefix = 'specsquad-qa3-'): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), prefix));
+  const d = await mkdtempReal(prefix);
   dirs.push(d);
   return d;
 }

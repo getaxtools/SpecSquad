@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -17,6 +16,7 @@ import {
   scanSubagentRuns,
   DEFAULT_POLICY_YAML,
 } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
@@ -72,8 +72,8 @@ describe('usage report', () => {
   });
 
   it('scans specsquad subagent runs and links them by run id or by ref', async () => {
-    const repo = await mkdtemp(path.join(tmpdir(), 'specsquad-usage-'));
-    const home = await mkdtemp(path.join(tmpdir(), 'specsquad-home-'));
+    const repo = await mkdtempReal('specsquad-usage-');
+    const home = await mkdtempReal('specsquad-home-');
     try {
       await cp(FIXTURE, repo, { recursive: true });
       const p0 = await loadProject(repo);

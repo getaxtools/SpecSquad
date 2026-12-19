@@ -3,14 +3,14 @@
  * (kept verbatim in fixtures/legacy-zod). Same input must give the same success flag, the same
  * parsed data, and the same issues (path, message, code).
  */
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { policySchema, globProblem } from '../src/policy/schema.js';
 import { appendDecision, readDecisions } from '../src/decisions/store.js';
 import { policySchema as legacyPolicy } from './fixtures/legacy-zod/schema.js';
 import { legacyRecordSchema } from './fixtures/legacy-zod/decisions.js';
+import { mkdtempRealSync } from '@test/tmp';
 
 type Issue = { path: PropertyKey[]; message: string; code: string };
 const norm = (r: { success: boolean; data?: unknown; error?: { issues: Issue[] } }) =>
@@ -253,7 +253,7 @@ describe('decisions record parity', () => {
   ];
 
   it.each(recs)('readDecisions line: %s', async (_n, input) => {
-    const root = mkdtempSync(path.join(tmpdir(), 'ss-dec-'));
+    const root = mkdtempRealSync('ss-dec-');
     dirs.push(root);
     mkdirSync(path.join(root, '.specsquad'));
     writeFileSync(path.join(root, '.specsquad', 'decisions.jsonl'), JSON.stringify(input) + '\n');
@@ -269,7 +269,7 @@ describe('decisions record parity', () => {
   });
 
   it.each(recs.filter(([n]) => !['array', 'string', 'null'].includes(n)))('appendDecision: %s', async (_n, input) => {
-    const root = mkdtempSync(path.join(tmpdir(), 'ss-dec-'));
+    const root = mkdtempRealSync('ss-dec-');
     dirs.push(root);
     const legacy = legacyRecordSchema.safeParse({ ...(input as object), ts: (input as { ts?: unknown }).ts ?? 'now' });
     if (legacy.success) {
@@ -281,7 +281,7 @@ describe('decisions record parity', () => {
   });
 
   it('appendDecision fills ts when omitted and does not write on invalid input', async () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'ss-dec-'));
+    const root = mkdtempRealSync('ss-dec-');
     dirs.push(root);
     const ok = await appendDecision(root, { by: 'me', kind: 'run' });
     expect(ok.ts).toMatch(/^\d{4}-\d\d-\d\dT/);

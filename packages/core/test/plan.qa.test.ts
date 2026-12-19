@@ -3,9 +3,8 @@
  * Every test works on a temp copy of the basic fixture.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -19,6 +18,7 @@ import {
   GENERATED_MARKER,
   UnsafePathError,
 } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 const policy = () => parsePolicy(DEFAULT_POLICY_YAML).policy!;
@@ -29,7 +29,7 @@ afterEach(async () => {
   while (cleanup.length) await rm(cleanup.pop()!, { recursive: true, force: true });
 });
 async function tmp(prefix = 'specsquad-plan-'): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), prefix));
+  const d = await mkdtempReal(prefix);
   cleanup.push(d);
   return d;
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { link, mkdtemp, mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { link, mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ProjectStore, Router, assertRealRoot, assertSafeRoot, checkTarget, loadProject, parsePolicy, parseTasks, safeAppendFile, safeWriteFile, DEFAULT_POLICY_YAML, UnsafePathError } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const policy = parsePolicy(DEFAULT_POLICY_YAML).policy!;
 const change = { id: 'c', dir: 'c', archived: false, hasProposal: true, hasDesign: false, tags: [], designPaths: [], deltas: [], tasks: [] };
@@ -42,7 +42,7 @@ describe('security regressions (Phase 1 review)', () => {
   });
 
   it('append replaces the file instead of writing through a hard link, and fixes a missing newline', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-sec-'));
+    const dir = await mkdtempReal('specsquad-sec-');
     try {
       await mkdir(path.join(dir, '.specsquad'));
       const outside = path.join(dir, 'outside.txt');
@@ -99,7 +99,7 @@ describe('chosen plan root', () => {
   });
 
   it('accepts a real folder and reports a missing one', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    const dir = await mkdtempReal('ss-root-');
     try {
       expect(await assertRealRoot(dir)).toBe(path.resolve(dir));
       await expect(assertRealRoot(path.join(dir, 'nope'))).rejects.toThrow(UnsafePathError);
@@ -111,7 +111,7 @@ describe('chosen plan root', () => {
   // isSymbolicLink() is true for a Windows junction, which is what makes the
   // final-component check enough to stop the redirect.
   it('names the link when the chosen folder is one', async () => {
-    const base = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    const base = await mkdtempReal('ss-root-');
     try {
       const real = path.join(base, 'real');
       const linked = path.join(base, 'linked');
@@ -133,7 +133,7 @@ describe('chosen plan root', () => {
   // has bind mounts: refusing a linked ancestor would reject ordinary folders
   // for something the OS did, so only the chosen folder itself is checked.
   it('accepts an ordinary folder reached through a linked parent', async () => {
-    const base = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    const base = await mkdtempReal('ss-root-');
     try {
       const real = path.join(base, 'real');
       const linkdir = path.join(base, 'linkdir');
@@ -203,7 +203,7 @@ describe('chosen plan root', () => {
   });
 
   it('refuses a linked folder for reading, and a store refuses it on load', async () => {
-    const base = await mkdtemp(path.join(tmpdir(), 'ss-read-'));
+    const base = await mkdtempReal('ss-read-');
     try {
       const real = path.join(base, 'real');
       const linked = path.join(base, 'linked');
@@ -226,7 +226,7 @@ describe('chosen plan root', () => {
   // folder the same way. Measured before this: a root under a junction gave the
   // link path from the store and the real path from loadProject.
   it('reports one spelling of the folder from either entry point', async () => {
-    const base = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    const base = await mkdtempReal('ss-root-');
     try {
       const real = path.join(base, 'real');
       const linkdir = path.join(base, 'linkdir');
@@ -251,7 +251,7 @@ describe('chosen plan root', () => {
   // alone left a loaded store reading through a folder swapped for a link.
   // Measured before the fix: the planted tasks.md was served, with no error.
   it('stops reading when the folder is swapped for a link mid-session', async () => {
-    const base = await mkdtemp(path.join(tmpdir(), 'ss-swap-'));
+    const base = await mkdtempReal('ss-swap-');
     try {
       const good = path.join(base, 'good');
       const decoy = path.join(base, 'decoy');
@@ -278,7 +278,7 @@ describe('chosen plan root', () => {
   });
 
   it('refuses a file used as a root', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    const dir = await mkdtempReal('ss-root-');
     try {
       const f = path.join(dir, 'notadir');
       await writeFile(f, 'x');

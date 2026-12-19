@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendDecision, loadProject } from '@specsquad/core';
 import { COLUMNS, noOpenSpecModel, toBoardModel, type BoardModel } from '../src/model.js';
 import { DASHBOARD_ACTIONS, MAX_EXPANDED, parseMessage } from '../src/messages.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 const PKG_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -16,7 +16,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 async function emptyRepo(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-dash-'));
+  const d = await mkdtempReal('specsquad-dash-');
   dirs.push(d);
   return d;
 }

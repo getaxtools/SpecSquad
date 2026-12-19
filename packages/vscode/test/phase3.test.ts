@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendDecision, findTask, loadProject } from '@specsquad/core';
 import { toBoardModel } from '../src/model.js';
 import { checkOverride, parseMessage, MAX_EXPANDED } from '../src/messages.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 const cards = (m: ReturnType<typeof toBoardModel>) => m.columns.flatMap((c) => c.cards);
@@ -25,7 +25,7 @@ describe('lazy task payload', () => {
   });
 
   it('marks overrides with who and when', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-ov-'));
+    const dir = await mkdtempReal('specsquad-ov-');
     try {
       await cp(FIXTURE, dir, { recursive: true });
       const t = findTask(await loadProject(dir), 'refactor-core#1.2')!;

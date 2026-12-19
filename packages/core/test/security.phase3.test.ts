@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildUsageReport, dryRun, loadProject, parsePolicy, scanSubagentRuns, DEFAULT_POLICY_YAML } from '@specsquad/core';
 import type { SubagentRun } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
@@ -41,7 +41,7 @@ describe('Phase 3 security regressions', () => {
   });
 
   it('skips oversized or non-file meta.json', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-meta-'));
+    const dir = await mkdtempReal('specsquad-meta-');
     try {
       const sub = path.join(dir, 'session-1', 'subagents');
       await mkdir(sub, { recursive: true });

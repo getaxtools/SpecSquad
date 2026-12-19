@@ -4,8 +4,7 @@
  * `FileSystemError.code` the real host gives a missing file), only what the extension does with
  * the values it is handed.
  */
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,8 +134,8 @@ vi.mock('vscode', async () => {
   };
   return new Proxy(base, { get: (t, k) => (k in t ? (t as any)[k] : k === 'then' ? undefined : stub()) });
 });
-
 import { activate } from '../src/extension.js';
+import { mkdtempReal } from '@test/tmp';
 
 const { state, FileSystemError } = h;
 let root: string;
@@ -162,7 +161,7 @@ const ctx = () =>
   }) as any;
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'specsquad-host-'));
+  root = await mkdtempReal('specsquad-host-');
   state.folders = [{ uri: { fsPath: root }, name: 'ws', index: 0 }];
   state.watchers = [];
   state.commands.clear();
@@ -314,7 +313,7 @@ describe('a plan folder outside the workspace', () => {
   /** A second temp dir, outside the workspace folder, with a plan in it. */
   let outside: string;
   beforeEach(async () => {
-    outside = await mkdtemp(path.join(tmpdir(), 'specsquad-plans-'));
+    outside = await mkdtempReal('specsquad-plans-');
     await mkdir(path.join(outside, 'openspec', 'changes'), { recursive: true });
   });
   afterEach(() => rm(outside, { recursive: true, force: true }));
@@ -504,7 +503,7 @@ describe('a plan folder outside the workspace', () => {
   });
 
   it('switching plan folders disposes the previous session', async () => {
-    const second = await mkdtemp(path.join(tmpdir(), 'specsquad-plans2-'));
+    const second = await mkdtempReal('specsquad-plans2-');
     try {
       await mkdir(path.join(second, 'openspec', 'changes'), { recursive: true });
       await activate(ctx());

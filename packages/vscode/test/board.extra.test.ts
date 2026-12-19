@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendDecision, loadProject } from '@specsquad/core';
 import { COLUMNS, taskRef, toBoardModel, type BoardModel } from '../src/model.js';
 import { isKnownRef, parseMessage, resolveOpenTarget } from '../src/messages.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 let dir: string;
@@ -17,7 +17,7 @@ const w = async (rel: string, text: string) => {
 const col = (m: BoardModel, s: string) => m.columns.find((c) => c.status === s)!;
 
 beforeEach(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), 'specsquad-board-'));
+  dir = await mkdtempReal('specsquad-board-');
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 

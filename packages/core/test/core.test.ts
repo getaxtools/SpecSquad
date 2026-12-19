@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cp, mkdtemp, readFile, rm, symlink, mkdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, readFile, rm, symlink, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,11 +14,12 @@ import {
   DEFAULT_POLICY_YAML,
   UnsafePathError,
 } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
 async function copyFixture(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-'));
+  const dir = await mkdtempReal('specsquad-');
   await cp(FIXTURE, dir, { recursive: true });
   return dir;
 }
@@ -125,7 +125,7 @@ describe('safe writes', () => {
 
   it('refuses to write through a symlinked .specsquad folder', async () => {
     const dir = await copyFixture();
-    const outside = await mkdtemp(path.join(tmpdir(), 'specsquad-out-'));
+    const outside = await mkdtempReal('specsquad-out-');
     try {
       try {
         await symlink(outside, path.join(dir, '.specsquad'), 'junction');

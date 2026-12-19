@@ -1,10 +1,10 @@
 /** CLI end-to-end for gen-agents when something that is not a file sits at an agent path. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readdir, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mkdtempReal } from '@test/tmp';
 
 const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
@@ -13,7 +13,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 async function copy(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-cli-ap-'));
+  const d = await mkdtempReal('specsquad-cli-ap-');
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   return d;

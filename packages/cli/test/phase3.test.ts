@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_POLICY_YAML, encodeProjectPath } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
@@ -15,7 +15,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 async function tmp(prefix = 'specsquad-cli3-'): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), prefix));
+  const d = await mkdtempReal(prefix);
   dirs.push(d);
   return d;
 }

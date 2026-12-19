@@ -5,10 +5,10 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mkdtempReal } from '@test/tmp';
 
 const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 async function repoWith(policy: string): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-msg-'));
+  const d = await mkdtempReal('specsquad-msg-');
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   await mkdir(path.join(d, '.specsquad'), { recursive: true });

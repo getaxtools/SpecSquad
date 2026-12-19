@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@specsquad/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@test/tmp': fileURLToPath(new URL('./test/helpers/tmp.ts', import.meta.url)),
     },
   },
   test: {

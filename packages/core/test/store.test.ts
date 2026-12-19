@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cp, mkdtemp, readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ProjectStore, classifyPath, loadProject, appendDecision, findTask } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/basic', import.meta.url));
 
 async function withCopy(fn: (dir: string) => Promise<void>) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'specsquad-store-'));
+  const dir = await mkdtempReal('specsquad-store-');
   await cp(FIXTURE, dir, { recursive: true });
   try {
     await fn(dir);

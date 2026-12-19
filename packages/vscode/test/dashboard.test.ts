@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { cleanName, loadProject } from '@specsquad/core';
 import { noOpenSpecModel, toBoardModel } from '../src/model.js';
 import { DASHBOARD_ACTIONS, parseMessage } from '../src/messages.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 const PKG = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as {
@@ -84,7 +85,7 @@ describe('task limits and names', () => {
     const { tmpdir } = await import('node:os');
     const path = await import('node:path');
     const { appendDecision, findTask } = await import('@specsquad/core');
-    const dir = await mkdtemp(path.join(tmpdir(), 'sq-dash-'));
+    const dir = await mkdtempReal('sq-dash-');
     try {
       await cp(FIXTURE, dir, { recursive: true });
       const t = findTask(await loadProject(dir), 'add-auth#1.2')!;

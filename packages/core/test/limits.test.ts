@@ -4,10 +4,10 @@
  * were not, and `watch` re-reads both on every flush.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { MAX_FILE_BYTES, loadPolicy, loadProject, readDecisions } from '@specsquad/core';
+import { mkdtempReal } from '@test/tmp';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 async function repo(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-limits-'));
+  const d = await mkdtempReal('specsquad-limits-');
   dirs.push(d);
   await mkdir(path.join(d, 'openspec', 'changes', 'c'), { recursive: true });
   await mkdir(path.join(d, '.specsquad'), { recursive: true });

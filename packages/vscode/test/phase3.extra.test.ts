@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendDecision, findTask, loadProject } from '@specsquad/core';
 import { toBoardModel } from '../src/model.js';
 import { MAX_EXPANDED, checkOverride, isKnownRef, parseMessage } from '../src/messages.js';
+import { mkdtempReal } from '@test/tmp';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 const cards = (m: ReturnType<typeof toBoardModel>) => m.columns.flatMap((c) => c.cards);
@@ -15,7 +15,7 @@ afterEach(async () => {
   while (dirs.length) await rm(dirs.pop()!, { recursive: true, force: true });
 });
 async function repo(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'specsquad-vs3-'));
+  const d = await mkdtempReal('specsquad-vs3-');
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   return d;
