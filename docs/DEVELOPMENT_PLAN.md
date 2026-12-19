@@ -165,7 +165,9 @@ Each phase ends in a gate from the spec. Work inside a phase is listed in build 
 
 ### Phase 4 — Later (not planned in detail)
 
-OpenSpec stores (plans in a separate repo), paid team tier, running agents from the board, other spec formats.
+- [ ] **Plan folder of the user's choice** — load the dashboard from an `openspec/` repo outside the open workspace, for the common case where the code is open in VS Code but the plans live in a separate repo. A `specsquad.rootPath` setting (machine scope, so a path that exists on one machine only is not synced to another) plus an "Open Plan Folder…" command. Core already accepts any root; the work is in the extension: decouple the session from `WorkspaceFolder` (hold a `Uri`), and pass a `RelativePattern` with a `Uri` base to `createFileSystemWatcher`, which watches any path since VS Code 1.64 — well under our `^1.100.0` engine, so no `fs.watch` fallback is needed. Its recursive form honours `files.watcherExclude` and suspends if the root is deleted until it returns. Writes stay confined by `safeWrite` relative to the chosen root, and the UI says where `.specsquad/` will be created. The root guard (`assertSafeRoot`/`assertRealRoot`) is in, so a bad shape or a link at the chosen folder is refused on every write; still to do, the **read** path (`loadProject` → `loadRepo`/`loadPolicy`/`readDecisions`) takes the root unchecked, so it would still read a UNC or device path the write path refuses.
+
+Then: paid team tier, running agents from the board, other spec formats.
 
 ---
 
