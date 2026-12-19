@@ -168,9 +168,22 @@ describe('startWatch', () => {
     const gone: string[] = [];
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
     await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
-    made[0]!.emit('rename', null);
+    // '' is what Node really sends: its recursive watcher reports the root as
+    // pathRelative(root, root). `null` is covered below for the native path.
+    made[0]!.emit('rename', '');
     await vi.waitFor(() => expect(gone).toHaveLength(1));
     expect(gone[0]).toContain('no longer exists');
+    h.close();
+  });
+
+  it('gives up when the folder goes and the event filename is null', async () => {
+    const dir = await tmpCopy();
+    const { watchFn, made } = driveableWatchFn();
+    const gone: string[] = [];
+    const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
+    await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
+    made[0]!.emit('rename', null);
+    await vi.waitFor(() => expect(gone).toHaveLength(1));
     h.close();
   });
 
@@ -192,7 +205,8 @@ describe('startWatch', () => {
     h.close();
   });
 
-  // inotify drops the watch when the folder goes; Node reports that as `close`.
+  // Defence in depth only: read against Node's recursive watcher, nothing
+  // emits `close` on deletion, so this fires for no platform we know of.
   it('gives up when the watcher closes on its own and the folder is gone', async () => {
     const dir = await tmpCopy();
     const { watchFn, made } = driveableWatchFn();
@@ -205,15 +219,18 @@ describe('startWatch', () => {
     h.close();
   });
 
-  // Our own close() must never look like the tree disappearing.
-  it('stays quiet when we close the watch ourselves', async () => {
+  // Our own close() must never look like the tree disappearing. The folder is
+  // deleted first: with it still present the guard is untestable, because the
+  // stat would succeed and report nothing either way.
+  it('stays quiet when we close the watch ourselves, even once the folder is gone', async () => {
     const dir = await tmpCopy();
     const { watchFn, made } = driveableWatchFn();
     const gone: string[] = [];
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
+    await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
     h.close();
     made[0]!.fire('close');
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 150));
     expect(gone).toEqual([]);
   });
 

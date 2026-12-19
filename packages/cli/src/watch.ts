@@ -61,12 +61,21 @@ export async function startWatch(opts: WatchOptions): Promise<WatchHandle> {
     /**
      * Is the watched folder still a folder? Give up if not, else reload it all.
      *
-     * One check at a time: a tree churning below the storm threshold would
-     * otherwise queue a stat, and a full reload, per event.
+     * One check at a time, so a tree churning below the storm threshold cannot
+     * queue a stat, and a full reload, per event. An event that arrives while a
+     * check is running sets `again` rather than being dropped: the running stat
+     * may have already seen the folder before it went, and on Linux the
+     * deletion is reported once and never repeated, so discarding that event
+     * would hang the watch -- the very bug this check exists to catch.
      */
     let checking: Promise<void> | undefined;
-    const confirmStillThere = (): Promise<void> =>
-      (checking ??= fs
+    let again = false;
+    const confirmStillThere = (): Promise<void> => {
+      if (checking) {
+        again = true;
+        return checking;
+      }
+      checking = fs
         .stat(abs)
         .then(
           (st) => {
@@ -77,7 +86,15 @@ export async function startWatch(opts: WatchOptions): Promise<WatchHandle> {
         )
         .finally(() => {
           checking = undefined;
-        }));
+          if (again && !gone) {
+            again = false;
+            void confirmStillThere();
+          } else {
+            again = false;
+          }
+        });
+      return checking;
+    };
     const exists = await fs.stat(abs).then((s) => s.isDirectory(), () => false);
     if (!exists) continue;
     const w = watchFn(abs, { recursive: true }, (_event, filename) => {
@@ -86,12 +103,17 @@ export async function startWatch(opts: WatchOptions): Promise<WatchHandle> {
         giveUp(`${dir} is producing events faster than it can be read; stopping`);
         return;
       }
-      // A nameless event has to be checked, not ignored. Measured on Windows
-      // (Node 24), deleting the watched folder repeats its own
-      // extended-length path forever, which `isRootSignal` catches. Linux
-      // gives no such storm: the ubuntu CI job hung here until this branch
-      // existed, because a nameless `rename` fell through to `toRepoPath`,
-      // came back undefined and was dropped.
+      // An event that names nothing has to be checked, not ignored.
+      //
+      // Node's own recursive watcher reports a path as
+      // `pathRelative(rootPath, file)`, so when the deleted folder *is* the
+      // root that filename is `''`. Read in Node 22.24 and 24: it then stops
+      // watching and emits neither `error` nor `close`. `''` failed both
+      // `isRootSignal` and `toRepoPath`, so it was dropped, every handle
+      // closed, and `specsquad watch` exited 0 in silence -- which is what the
+      // ubuntu CI job saw. Windows takes the other branch: deletion repeats
+      // the folder's own extended-length path forever, caught by
+      // `isRootSignal`. `null`/`undefined` are covered for the native path.
       if (filename === null || filename === undefined || filename === '') {
         void confirmStillThere();
         return;
