@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import {
+  assertRealRoot,
   DEFAULT_POLICY_YAML,
   POLICY_PATH,
   PolicyError,
@@ -105,7 +106,13 @@ function requireTask(p: Project, ref: string | undefined): TaskView {
 const STATUS_ORDER = ['in_progress', 'review', 'ready', 'proposed', 'done', 'archived'] as const;
 
 async function run(cmd: string | undefined, args: string[], opts: Opts): Promise<number> {
-  const root = opts.cwd;
+  // `--cwd` comes from whoever ran the command, so it gets the same check as a
+  // write target, once here rather than per command: `validate` and `gen-agents`
+  // read the policy directly, without going through `loadProject`, and so
+  // reported on a folder the write path would have refused. `help` and a bare
+  // invocation print usage and read nothing, so they need no usable folder.
+  const needsRoot = cmd !== undefined && cmd !== 'help';
+  const root = needsRoot ? await assertRealRoot(opts.cwd) : opts.cwd;
   switch (cmd) {
     case 'init': {
       const file = path.join(root, POLICY_PATH);

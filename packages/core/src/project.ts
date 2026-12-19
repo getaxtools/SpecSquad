@@ -1,5 +1,6 @@
 import { readDecisions, type DecisionsState } from './decisions/store.js';
 import { Router, type Routing } from './engine/route.js';
+import { assertRealRoot } from './fs/safeWrite.js';
 import { loadRepo } from './openspec/repo.js';
 import { loadPolicy, type PolicyIssue, type PolicyResult } from './policy/load.js';
 import type { Policy } from './policy/schema.js';
@@ -118,9 +119,18 @@ export interface ProjectInputs {
   decisions: DecisionsState;
 }
 
-/** Load repo + policy + decisions and compute everything the board and CLI show. */
+/**
+ * Load repo + policy + decisions and compute everything the board and CLI show.
+ *
+ * The root is checked here, not only where files are written: every host takes
+ * it from outside (`--cwd`, `SPECSQUAD_ROOT`, a setting, a folder picker), and
+ * until this check the read path accepted shapes the write path refuses, so a
+ * dashboard could load from `\\?\C:\...` and then fail on its first write. The
+ * readers all get the resolved root, so reads and writes name one folder.
+ */
 export async function loadProject(root: string): Promise<Project> {
-  const [repo, policyResult, decisions] = await Promise.all([loadRepo(root), loadPolicy(root), readDecisions(root)]);
+  const real = await assertRealRoot(root);
+  const [repo, policyResult, decisions] = await Promise.all([loadRepo(real), loadPolicy(real), readDecisions(real)]);
   return buildProject({ repo, policyResult, decisions });
 }
 

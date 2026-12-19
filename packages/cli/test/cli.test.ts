@@ -45,6 +45,29 @@ async function snapshot(root: string): Promise<Map<string, string>> {
   return m;
 }
 
+/**
+ * --cwd is supplied by whoever runs the command, so it gets the same check as a
+ * write target. Before this, `validate` reported happily on \\?\C:\repo
+ * (exit 0) because it reads the policy without going through loadProject.
+ */
+describe('a --cwd the write path would refuse', () => {
+  const bad = process.platform === 'win32' ? '\\\\?\\C:\\repo' : '//?/C:/repo';
+
+  it('is refused by every command that reads the repo', () => {
+    for (const cmd of ['validate', 'gen-agents', 'list', 'next']) {
+      const r = sq(bad, cmd);
+      expect(r.code, cmd).toBe(1);
+      expect(r.err, cmd).toMatch(/specsquad:/);
+    }
+  });
+
+  it('still prints usage, which reads nothing', () => {
+    const r = sq(bad, 'help');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/specsquad/);
+  });
+});
+
 describe('cli basics', () => {
   it('no command prints help and exits 2', () => {
     const r = spawnSync(process.execPath, [CLI], { encoding: 'utf8' });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { link, mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, mkdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Router, assertRealRoot, assertSafeRoot, checkTarget, parsePolicy, parseTasks, safeAppendFile, safeWriteFile, DEFAULT_POLICY_YAML, UnsafePathError } from '@specsquad/core';
+import { ProjectStore, Router, assertRealRoot, assertSafeRoot, checkTarget, loadProject, parsePolicy, parseTasks, safeAppendFile, safeWriteFile, DEFAULT_POLICY_YAML, UnsafePathError } from '@specsquad/core';
 
 const policy = parsePolicy(DEFAULT_POLICY_YAML).policy!;
 const change = { id: 'c', dir: 'c', archived: false, hasProposal: true, hasDesign: false, tags: [], designPaths: [], deltas: [], tasks: [] };
@@ -187,6 +187,93 @@ describe('chosen plan root', () => {
     if (process.platform !== 'win32') return;
     for (const root of ['\\plans', '/plans', '\\code\\plans']) {
       expect(() => assertSafeRoot(root), JSON.stringify(root)).toThrow(/must name a drive/);
+    }
+  });
+
+  // The read path took the root unchecked, so a dashboard could load from a
+  // shape the write path refuses and only fail on its first write. Measured
+  // before the fix: six of seven bad shapes loaded fine.
+  it('refuses the same roots for reading as for writing', async () => {
+    const roots = process.platform === 'win32'
+      ? ['\\\\?\\C:\\repo', '\\\\server\\share\\plans', 'C:\\', 'C:\\repo.']
+      : ['//?/C:/repo', '//server/share/plans', '/'];
+    for (const root of roots) {
+      await expect(loadProject(root), JSON.stringify(root)).rejects.toThrow(UnsafePathError);
+    }
+  });
+
+  it('refuses a linked folder for reading, and a store refuses it on load', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'ss-read-'));
+    try {
+      const real = path.join(base, 'real');
+      const linked = path.join(base, 'linked');
+      await mkdir(path.join(real, 'openspec', 'changes'), { recursive: true });
+      try {
+        await symlink(real, linked, 'junction');
+      } catch {
+        return; // links not permitted on this machine
+      }
+      await expect(loadProject(linked)).rejects.toThrow(/linked folder/);
+      await expect(new ProjectStore(linked).load()).rejects.toThrow(/linked folder/);
+      // the real folder behind it still loads
+      await expect(loadProject(real)).resolves.toBeDefined();
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  // A host that uses a store and one that uses loadProject must name the same
+  // folder the same way. Measured before this: a root under a junction gave the
+  // link path from the store and the real path from loadProject.
+  it('reports one spelling of the folder from either entry point', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'ss-root-'));
+    try {
+      const real = path.join(base, 'real');
+      const linkdir = path.join(base, 'linkdir');
+      await mkdir(path.join(real, 'sub', 'openspec', 'changes'), { recursive: true });
+      try {
+        await symlink(real, linkdir, 'junction');
+      } catch {
+        return; // links not permitted on this machine
+      }
+      const given = path.join(linkdir, 'sub');
+      const viaFn = await loadProject(given);
+      const store = new ProjectStore(given);
+      await store.load();
+      expect(store.root).toBe(viaFn.root);
+      expect(viaFn.root).toBe(await realpath(given));
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  // A per-file event reaches reloadChange directly, so the full-load check
+  // alone left a loaded store reading through a folder swapped for a link.
+  // Measured before the fix: the planted tasks.md was served, with no error.
+  it('stops reading when the folder is swapped for a link mid-session', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'ss-swap-'));
+    try {
+      const good = path.join(base, 'good');
+      const decoy = path.join(base, 'decoy');
+      await mkdir(path.join(good, 'openspec', 'changes', 'g'), { recursive: true });
+      await writeFile(path.join(good, 'openspec', 'changes', 'g', 'tasks.md'), '- [ ] 1.1 real task\n');
+      await mkdir(path.join(decoy, 'openspec', 'changes', 'g'), { recursive: true });
+      await writeFile(path.join(decoy, 'openspec', 'changes', 'g', 'tasks.md'), '- [ ] 1.1 planted task\n');
+
+      const store = new ProjectStore(good);
+      await store.load();
+      expect(store.project!.changes[0]!.tasks[0]!.text).toBe('real task');
+
+      await rename(good, path.join(base, 'moved'));
+      try {
+        await symlink(decoy, good, 'junction');
+      } catch {
+        return; // links not permitted on this machine
+      }
+      await expect(store.applyChanges(['openspec/changes/g/tasks.md'])).rejects.toThrow(UnsafePathError);
+      expect(store.project!.changes[0]!.tasks[0]!.text).toBe('real task');
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 

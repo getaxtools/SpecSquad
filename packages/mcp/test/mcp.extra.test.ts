@@ -41,6 +41,28 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+/**
+ * The root reaches this server from outside (--cwd, SPECSQUAD_ROOT), so a bad
+ * one must come back as a tool failure the caller can read, not a crash and not
+ * a silently-served wrong folder.
+ */
+describe('a root the write path would refuse', () => {
+  it('fails the tool call with the reason', async () => {
+    const bad = process.platform === 'win32' ? '\\\\?\\C:\\repo' : '//?/C:/repo';
+    const server = createServer(bad, { by: 'test' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const c = new Client({ name: 'test', version: '0' });
+    await Promise.all([server.connect(a), c.connect(b)]);
+    try {
+      const r = (await c.callTool({ name: 'list_changes', arguments: {} })) as { content: { text: string }[]; isError?: boolean };
+      expect(r.isError).toBe(true);
+      expect(r.content[0]!.text).toMatch(/extended-length and device|not allowed/);
+    } finally {
+      await c.close();
+    }
+  });
+});
+
 describe('MCP tool behaviour', () => {
   it('tool errors on an invalid policy return isError (no throw), and recover when fixed', async () => {
     await mkdir(path.join(dir, '.specsquad'), { recursive: true });

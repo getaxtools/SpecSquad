@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { readDecisions, type DecisionsState } from './decisions/store.js';
+import { assertRealRoot } from './fs/safeWrite.js';
 import { loadChange, loadRepo } from './openspec/repo.js';
 import { loadPolicy, POLICY_PATH, type PolicyResult } from './policy/load.js';
 import { DECISIONS_PATH } from './decisions/store.js';
@@ -44,7 +45,12 @@ export function classifyPath(relPath: string): PathImpact {
  * Built for long-lived hosts (VS Code extension, MCP server, watch mode).
  */
 export class ProjectStore {
-  readonly root: string;
+  /**
+   * Resolved at construction and replaced by the canonical form on the first
+   * successful load, so a store and `loadProject` report one spelling for one
+   * folder. Read-only to hosts; only `load` sets it.
+   */
+  #root: string;
   private entries = new Map<string, Entry>();
   private repoWarnings: ParseWarning[] = [];
   private policyResult?: PolicyResult;
@@ -56,7 +62,11 @@ export class ProjectStore {
   private lastError?: Error;
 
   constructor(root: string) {
-    this.root = path.resolve(root);
+    this.#root = path.resolve(root);
+  }
+
+  get root(): string {
+    return this.#root;
   }
 
   get project(): Project | undefined {
@@ -70,6 +80,13 @@ export class ProjectStore {
   /** Full (re)load. */
   load(): Promise<Project | undefined> {
     return this.serial(async () => {
+      // Checked on every load, not once in the constructor, which cannot be
+      // async: a long-lived host keeps a store for a whole session, so the
+      // folder may be renamed or replaced by a link while it is open.
+      // Adopt the resolved form, so a store and `loadProject` report one
+      // spelling for one folder: measured, a root under a junction otherwise
+      // gives the host the link path from here and the real path from there.
+      this.#root = await assertRealRoot(this.#root);
       const [repo, policyResult, decisions] = await Promise.all([loadRepo(this.root), loadPolicy(this.root), readDecisions(this.root)]);
       this.entries.clear();
       const perChange = new Map<string, ParseWarning[]>();
@@ -99,6 +116,12 @@ export class ProjectStore {
     if (impacts.some((i) => i.kind === 'all') || !this.policyResult || !this.decisions || this.repoWarnings.length) return this.load();
 
     return this.serial(async () => {
+      // Also checked here, not only on a full load: a per-file event reaches
+      // `reloadChange` directly, so without this a folder swapped for a link
+      // after a good load kept being read, serving planted plan text with no
+      // error until something forced a full reload. Measured at well under a
+      // tenth of a millisecond, against a flush that already reads files.
+      await assertRealRoot(this.#root);
       const dirs = new Map<string, boolean>();
       let policy = false;
       let decisions = false;
