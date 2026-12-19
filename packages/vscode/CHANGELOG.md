@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The extension is unchanged from 0.2.0. That version's tag named a commit whose tests failed on Linux, so it was never published; this is the same extension, released from a commit that passes on both Linux and Windows. The fix behind the new version is in the `specsquad watch` command, which the extension does not use: on Linux, deleting the folder it was watching made it stop silently instead of saying so.
+
 ## 0.2.0
 
 - The plan can live in another folder. **SpecSquad: Open Plan Folder…** or the `specsquad.rootPath` setting points the dashboard at an `openspec/` repo outside the open workspace, for when your code is open in VS Code but the plans are a separate checkout. The board and status bar name the full path, so you can always tell which plan you are looking at. A folder outside the workspace is confirmed once before SpecSquad reads or writes it, and the dialog says that `.specsquad/` will be created there and that the folder's `routing.yaml` will choose each task's model. SpecSquad now also starts in every window, so a chosen folder loads without a click.
