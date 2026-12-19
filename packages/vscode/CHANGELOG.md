@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The plan can live in another folder. **SpecSquad: Open Plan Folder…** or the `specsquad.rootPath` setting points the dashboard at an `openspec/` repo outside the open workspace, for when your code is open in VS Code but the plans are a separate checkout. The board and status bar name the full path, so you can always tell which plan you are looking at. A folder outside the workspace is confirmed once before SpecSquad reads or writes it, and the dialog says that `.specsquad/` will be created there and that the folder's `routing.yaml` will choose each task's model. SpecSquad now also starts in every window, so a chosen folder loads without a click.
 - `.specsquad/routing.yaml` now has completion and hover docs for every field, from a JSON Schema generated from the same rules SpecSquad validates with. Needs the YAML extension (`redhat.vscode-yaml`); inline errors work without it.
+- The board no longer goes quiet while files are changing fast. A busy or deleted plan folder could produce a continuous stream of file events, and the old debounce restarted its timer on every one, so it never updated. Updates now arrive at least once a second however busy the folder is, and a very large batch becomes a single reload.
 
 ## 0.1.3
 
