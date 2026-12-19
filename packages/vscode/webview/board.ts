@@ -102,6 +102,13 @@ function renderHeader(m: BoardModel): HTMLElement {
   const brand = el('div', 'brand');
   brand.append(el('h1', undefined, 'SpecSquad'));
   if (m.project) brand.append(el('span', 'project', m.project));
+  if (m.externalRoot) {
+    // The plan is not in this window's workspace, so the folder name alone could
+    // be any repo's: the full path is shown, and `textContent` keeps it inert.
+    const where = el('span', 'external', m.externalRoot);
+    where.title = `This plan folder is outside the open workspace:\n${m.externalRoot}`;
+    brand.append(where);
+  }
   header.append(brand);
   if (m.state === 'ok') {
     const actions = el('div', 'actions');

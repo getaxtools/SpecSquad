@@ -18,6 +18,8 @@ h1, h2 { margin: 0; }
 .brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .brand h1 { font-size: 1.35em; font-weight: 600; }
 .project { color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Plan folder outside the workspace: the full path, so the folder name alone cannot stand for the wrong repo. */
+.external { color: var(--muted); font-family: var(--mono); font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: plaintext; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* buttons */

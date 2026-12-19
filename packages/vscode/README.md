@@ -49,11 +49,25 @@ Let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`
 | Setting | Default | |
 |---|---|---|
 | `specsquad.userName` | `unknown` | Name stored when you change a task's tier |
+| `specsquad.rootPath` | empty | Folder holding the `openspec/` plan, when it is not in this workspace |
+
+## Plans in another folder
+
+If your code is open in VS Code but the plans live in a separate repo, run
+**SpecSquad: Open Plan Folder…** and pick that folder. The dashboard shows its
+plan, and the board and status bar name the full path so you can always tell
+which repo you are looking at.
+
+A folder outside the workspace is confirmed once before SpecSquad reads or
+writes it: the dialog names the folder, says `.specsquad/` will be created
+inside it, and says its `routing.yaml` decides each task's model and effort.
+The choice is remembered for you, not for the workspace, so it applies wherever
+you open the editor.
 
 ## What SpecSquad reads and writes
 
-- **Reads** the `openspec/` folder, `.specsquad/routing.yaml` and `.specsquad/decisions.jsonl` in the open workspace.
-- **Writes** only `.specsquad/**`: the default rules after you confirm, and a line in `.specsquad/decisions.jsonl` when you change a task's tier. Agent files open as unsaved editors; you save them.
+- **Reads** the `openspec/` folder, `.specsquad/routing.yaml` and `.specsquad/decisions.jsonl` in the plan folder: the open workspace, or the folder you chose.
+- **Writes** only `.specsquad/**`, inside that same plan folder: the default rules after you confirm, and a line in `.specsquad/decisions.jsonl` when you change a task's tier. Agent files open as unsaved editors; you save them.
 - **Never** changes OpenSpec files, reads agent transcripts, starts other programs or connects to the network.
 
 ## Compatibility

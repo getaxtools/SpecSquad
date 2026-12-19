@@ -92,6 +92,13 @@ export interface BoardModel {
   error?: string;
   /** Some requested cards were left without tasks because of `maxTasks`. */
   truncated?: boolean;
+  /**
+   * Full path of the plan folder when it is outside the open workspace, for the
+   * board to show. Only `project` (the folder's name) is sent otherwise: a name
+   * alone cannot tell a user which repo's plan they are looking at once the plan
+   * can come from anywhere.
+   */
+  externalRoot?: string;
   updatedAt: string;
 }
 
@@ -102,7 +109,18 @@ export interface BoardOptions {
   expanded?: ReadonlySet<string>;
   /** Most tasks to send in total; whole cards past the limit are sent without tasks. */
   maxTasks?: number;
+  /** Set only for a plan folder outside the workspace; see `BoardModel.externalRoot`. */
+  externalRoot?: string;
 }
+
+/**
+ * How much of a path the board shows: long enough for any ordinary plan folder,
+ * bounded so a deliberately deep one cannot crowd out the rest of the header.
+ * The host refuses a path with invisible or direction characters outright
+ * (`hasHiddenChars`), so nothing is stripped here — a displayed path always
+ * matches the folder being used.
+ */
+const MAX_ROOT_SHOWN = 120;
 
 /** Tasks the Tasks view loads at once, to keep messages and the page small on very large repos. */
 export const MAX_TASKS_SENT = 5000;
@@ -133,7 +151,8 @@ const baseName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? 
 
 export function toBoardModel(project: Project | undefined, error?: Error, opts: BoardOptions = {}): BoardModel {
   const updatedAt = new Date().toISOString();
-  if (!project) return emptyModel('ok', '', error);
+  const external = opts.externalRoot ? { externalRoot: [...opts.externalRoot].slice(0, MAX_ROOT_SHOWN).join('') } : {};
+  if (!project) return { ...emptyModel('ok', '', error), ...external };
   const nextKeys = new Set(project.queue.map((q) => q.task.key));
   let sent = 0;
   let truncated = false;
@@ -220,6 +239,7 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
       ...project.warnings.map((w) => `${w.file}${w.line ? `:${w.line}` : ''}: ${w.message}`),
     ],
     updatedAt,
+    ...external,
   };
   if (head) {
     model.next = {

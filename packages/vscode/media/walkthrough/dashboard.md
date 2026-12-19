@@ -8,4 +8,4 @@ Run **SpecSquad: Dashboard** from the Command Palette (`Ctrl+Shift+P`), or click
 - **Board**: one card per OpenSpec change, in status columns. Open a card to see its tasks.
 - **Tasks**: every task in one list. Search, filter, and change a task's tier.
 
-SpecSquad needs a folder with an `openspec/` directory. It never edits your OpenSpec files.
+SpecSquad needs a folder with an `openspec/` directory — this workspace, or one you pick with **Open Plan Folder…**. It never edits your OpenSpec files.

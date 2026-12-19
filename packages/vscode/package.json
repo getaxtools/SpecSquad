@@ -39,7 +39,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:openspec"
+    "workspaceContains:openspec",
+    "onStartupFinished"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -98,6 +99,12 @@
         "icon": "$(rocket)"
       },
       {
+        "command": "specsquad.openPlanFolder",
+        "title": "Open Plan Folder…",
+        "category": "SpecSquad",
+        "icon": "$(folder-opened)"
+      },
+      {
         "command": "specsquad.openTask",
         "title": "Open Task",
         "category": "SpecSquad"
@@ -127,7 +134,7 @@
     "viewsWelcome": [
       {
         "view": "specsquad.next",
-        "contents": "No OpenSpec plan in this folder. SpecSquad reads the openspec/ folder of an OpenSpec project.\n[Open Dashboard](command:specsquad.openBoard)\n[Get Started](command:specsquad.getStarted)",
+        "contents": "No OpenSpec plan in this folder. SpecSquad reads the openspec/ folder of an OpenSpec project.\n[Open Plan Folder…](command:specsquad.openPlanFolder)\n[Open Dashboard](command:specsquad.openBoard)\n[Get Started](command:specsquad.getStarted)",
         "when": "!specsquad.active"
       },
       {
@@ -179,6 +186,12 @@
           "default": "",
           "scope": "application",
           "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: `unknown`."
+        },
+        "specsquad.rootPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Folder holding the `openspec/` plan to show, when it is not in this workspace. Set it with **SpecSquad: Open Plan Folder…**. Empty: SpecSquad looks for `openspec/` in the open folders. A folder outside the workspace is confirmed once before it is read or written. Not shared between machines, and a workspace cannot set it."
         }
       }
     },

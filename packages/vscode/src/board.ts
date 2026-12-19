@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import type { Project } from '@specsquad/core';
+import { isPathInside, type Project } from '@specsquad/core';
 import { MAX_TASKS_SENT, noOpenSpecModel, toBoardModel, type BoardModel } from './model.js';
 import { checkOverride, isKnownRef, parseMessage, resolveOpenTarget, type DashboardAction, type WebviewMessage } from './messages.js';
 
@@ -9,6 +9,12 @@ export interface BoardHost {
   /** Folder with the loaded plan; undefined while the workspace has no openspec/ folder. */
   root(): string | undefined;
   projectName(): string;
+  /**
+   * The plan folder's full path when it is not in the open workspace, so the
+   * board can say which repo it is showing. Undefined for a workspace plan,
+   * where the folder name is already on screen in the file explorer.
+   */
+  externalRoot(): string | undefined;
   project(): Project | undefined;
   error(): Error | undefined;
   refresh(): Promise<void>;
@@ -64,9 +70,10 @@ export class BoardPanel {
     if (!this.host.root()) return noOpenSpecModel(this.host.projectName());
     const project = this.host.project();
     const t = this.tasksFor;
-    if (!t.all) return toBoardModel(project, this.host.error(), { expanded: t.dirs });
+    const externalRoot = this.host.externalRoot();
+    if (!t.all) return toBoardModel(project, this.host.error(), { expanded: t.dirs, externalRoot });
     const dirs = new Set((project?.changes ?? []).filter((c) => !c.archived || t.finished).map((c) => c.dir));
-    return toBoardModel(project, this.host.error(), { expanded: dirs, maxTasks: MAX_TASKS_SENT });
+    return toBoardModel(project, this.host.error(), { expanded: dirs, maxTasks: MAX_TASKS_SENT, externalRoot });
   }
 
   private async onMessage(raw: unknown): Promise<void> {
@@ -116,8 +123,7 @@ export class BoardPanel {
     const rel = resolveOpenTarget(this.model, msg);
     if (!root || !rel) return;
     const abs = path.resolve(root, ...rel.split('/'));
-    const back = path.relative(root, abs);
-    if (back.startsWith('..') || path.isAbsolute(back)) return;
+    if (!isPathInside(root, abs)) return;
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
     const ln = msg.line ? msg.line - 1 : 0;
     await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, selection: new vscode.Range(ln, 0, ln, 0) });
