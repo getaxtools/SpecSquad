@@ -71,7 +71,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     nextUp.update(store.project);
     recent.update(store.project);
     BoardPanel.current?.update();
-    renderStatus(status, session.model, store.error, session.external ? session.root : undefined);
+    renderStatus(status, session.model, store.error, session.root, session.external);
     if (store.error) output.appendLine(`[${new Date().toLocaleTimeString()}] ${store.error.message}`);
   };
 
@@ -501,10 +501,16 @@ async function findOpenSpecFolder(): Promise<vscode.WorkspaceFolder | undefined>
   return undefined;
 }
 
-function renderStatus(item: vscode.StatusBarItem, model: BoardModel, error?: Error, externalRoot?: string): void {
+function renderStatus(item: vscode.StatusBarItem, model: BoardModel, error?: Error, root?: string, external?: boolean): void {
   // A plain string, never a MarkdownString: a tooltip built from one would
   // render links, and the path can come from a settings file.
-  const where = externalRoot ? `Plan folder (outside this workspace):\n${externalRoot}\n\n` : '';
+  //
+  // The path is always shown, not only for a folder outside the workspace: the
+  // header names the project, which an OpenSpec config can set to a product
+  // name, so the folder is otherwise nowhere on screen and two windows reading
+  // different repos look alike.
+  const label = external ? 'Plan folder (outside this workspace)' : 'Plan folder';
+  const where = root ? `${label}:\n${root}\n\n` : '';
   if (error) {
     item.text = '$(warning) SpecSquad';
     item.tooltip = `${where}SpecSquad could not read the plan. See the SpecSquad output for details.`;

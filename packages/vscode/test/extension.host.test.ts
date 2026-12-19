@@ -17,6 +17,8 @@ const h = vi.hoisted(() => {
     error: vi.fn(async (..._a: unknown[]): Promise<string | undefined> => undefined),
     shown: vi.fn(async (..._a: unknown[]) => undefined),
     stats: 0,
+    /** The status bar item, so its text and tooltip can be asserted. */
+    status: { text: '', tooltip: '' as unknown, backgroundColor: undefined as unknown },
     statOverride: undefined as undefined | ((p: string) => Promise<unknown>),
     /** What `inspect('rootPath')` reports, per settings level. */
     rootPath: {} as { globalValue?: string; workspaceValue?: string; workspaceFolderValue?: string },
@@ -113,7 +115,7 @@ vi.mock('vscode', async () => {
     },
     window: {
       createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
-      createStatusBarItem: () => ({ show() {}, dispose() {} }),
+      createStatusBarItem: () => Object.assign(state.status, { show() {}, dispose() {} }),
       registerTreeDataProvider: disposable,
       showInformationMessage: (message: string, ...rest: unknown[]) => {
         // Record modal dialogs separately: the confirmation must be modal, and a
@@ -246,6 +248,20 @@ describe('bootstrap watchers (no openspec/ yet)', () => {
   });
 });
 
+describe('the status bar names the plan folder', () => {
+  // The board header shows the project name, which an OpenSpec config can set
+  // to a product name, so without this the folder being read is nowhere on
+  // screen and two windows on different repos are indistinguishable.
+  it('shows the path for a folder inside the workspace, without calling it outside', async () => {
+    await withOpenSpec();
+    await activate(ctx());
+    const tip = String(state.status.tooltip);
+    expect(tip).toContain(root);
+    expect(tip).toContain('Plan folder:');
+    expect(tip).not.toContain('outside this workspace');
+  });
+});
+
 describe('specsquad.openPolicy', () => {
   const run = async () => {
     await withOpenSpec();
@@ -369,6 +385,17 @@ describe('a plan folder outside the workspace', () => {
     // workspaceState would re-ask per repo and is also the wrong trust store.
     expect(approved()).toHaveLength(1);
     expect(state.workspaceUpdates).toEqual([]);
+  });
+
+  it('the status bar says the plan folder is outside the workspace', async () => {
+    const c = ctx();
+    state.pick = [outside];
+    state.info.mockResolvedValueOnce('Use This Folder');
+    await activate(c);
+    await state.commands.get('specsquad.openPlanFolder')!();
+    const tip = String(state.status.tooltip);
+    expect(tip).toContain(outside);
+    expect(tip).toContain('outside this workspace');
   });
 
   it('an approved folder loads at activation without asking again', async () => {
