@@ -58,6 +58,26 @@ export async function startWatch(opts: WatchOptions): Promise<WatchHandle> {
 
   for (const dir of WATCH_DIRS) {
     const abs = path.join(opts.root, ...dir.split('/'));
+    /**
+     * Is the watched folder still a folder? Give up if not, else reload it all.
+     *
+     * One check at a time: a tree churning below the storm threshold would
+     * otherwise queue a stat, and a full reload, per event.
+     */
+    let checking: Promise<void> | undefined;
+    const confirmStillThere = (): Promise<void> =>
+      (checking ??= fs
+        .stat(abs)
+        .then(
+          (st) => {
+            if (!st.isDirectory()) giveUp(`${dir} no longer exists; stopping`);
+            else batcher.addFull();
+          },
+          () => giveUp(`${dir} no longer exists; stopping`),
+        )
+        .finally(() => {
+          checking = undefined;
+        }));
     const exists = await fs.stat(abs).then((s) => s.isDirectory(), () => false);
     if (!exists) continue;
     const w = watchFn(abs, { recursive: true }, (_event, filename) => {
@@ -66,21 +86,33 @@ export async function startWatch(opts: WatchOptions): Promise<WatchHandle> {
         giveUp(`${dir} is producing events faster than it can be read; stopping`);
         return;
       }
+      // A nameless event has to be checked, not ignored. Measured on Windows
+      // (Node 24), deleting the watched folder repeats its own
+      // extended-length path forever, which `isRootSignal` catches. Linux
+      // gives no such storm: the ubuntu CI job hung here until this branch
+      // existed, because a nameless `rename` fell through to `toRepoPath`,
+      // came back undefined and was dropped.
+      if (filename === null || filename === undefined || filename === '') {
+        void confirmStillThere();
+        return;
+      }
       if (isRootSignal(dir, filename)) {
         // The watched folder itself was touched: check whether it is still there.
-        void fs.stat(abs).then(
-          (s) => {
-            if (!s.isDirectory()) giveUp(`${dir} no longer exists; stopping`);
-            else batcher.addFull();
-          },
-          () => giveUp(`${dir} no longer exists; stopping`),
-        );
+        void confirmStillThere();
         return;
       }
       const rel = toRepoPath(dir, filename);
       if (rel) batcher.add(rel);
     });
     w.on('error', (e: Error) => giveUp(`${dir} can no longer be watched: ${e.message}`));
+    // Belt and braces for a platform that drops the watch without a usable
+    // event: measured on Windows, deletion emits neither `close` nor `error`,
+    // so this never fires there. `close()` above empties `watchers` first, so
+    // a close we asked for cannot be mistaken for the tree disappearing, and
+    // `gone` makes a double-fire with the branch above harmless.
+    w.on('close', () => {
+      if (watchers.includes(w)) void confirmStillThere();
+    });
     watchers.push(w);
   }
 

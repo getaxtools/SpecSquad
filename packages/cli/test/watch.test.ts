@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
 import { cp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -15,6 +15,47 @@ function fakeWatchFn(made: FakeWatcher[] = []): { watchFn: typeof fsWatch; made:
   const watchFn = ((_p: unknown, _o: unknown, _cb: unknown) => {
     const w: FakeWatcher = { close: () => {}, on: () => {} };
     made.push(w);
+    return w;
+  }) as unknown as typeof fsWatch;
+  return { watchFn, made };
+}
+
+type Driveable = {
+  /** Fire the watch callback, as the OS would. */
+  emit: (event: string, filename: string | null) => void;
+  /** Fire a listener the code registered with `w.on(...)`. */
+  fire: (event: 'error' | 'close', arg?: unknown) => void;
+  closed: boolean;
+};
+
+/**
+ * A stand-in for fs.watch whose events the test drives.
+ *
+ * Linux cannot be reached from a Windows CI runner and vice versa, so the
+ * platform's signals are replayed here instead: the real `fs.watch` is the one
+ * thing these tests cannot exercise on both.
+ */
+function driveableWatchFn(): { watchFn: typeof fsWatch; made: Driveable[] } {
+  const made: Driveable[] = [];
+  const watchFn = ((_p: unknown, _o: unknown, cb: (e: string, f: string | null) => void) => {
+    const listeners: Record<string, ((arg?: unknown) => void)[]> = {};
+    const w = {
+      close: () => {
+        d.closed = true;
+      },
+      on: (event: string, fn: (arg?: unknown) => void) => {
+        (listeners[event] ??= []).push(fn);
+        return w;
+      },
+    };
+    const d: Driveable = {
+      emit: (event, filename) => cb(event, filename),
+      fire: (event, arg) => {
+        for (const fn of listeners[event] ?? []) fn(arg);
+      },
+      closed: false,
+    };
+    made.push(d);
     return w;
   }) as unknown as typeof fsWatch;
   return { watchFn, made };
@@ -115,6 +156,65 @@ describe('startWatch', () => {
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: () => {}, watchFn });
     expect(made).toHaveLength(2);
     h.close();
+  });
+
+  // Linux: deleting the watched folder arrives as a rename with no filename and
+  // then the watcher goes quiet, so neither the storm detector nor the
+  // basename check that covers Windows ever fires. Regression test for a watch
+  // that hung instead of exiting, which only CI's ubuntu job saw.
+  it('gives up when the folder goes and the event carries no filename', async () => {
+    const dir = await tmpCopy();
+    const { watchFn, made } = driveableWatchFn();
+    const gone: string[] = [];
+    const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
+    await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
+    made[0]!.emit('rename', null);
+    await vi.waitFor(() => expect(gone).toHaveLength(1));
+    expect(gone[0]).toContain('no longer exists');
+    h.close();
+  });
+
+  // A nameless event while the folder is still there must not stop the watch.
+  it('reloads, rather than giving up, when a nameless event finds the folder intact', async () => {
+    const dir = await tmpCopy();
+    const { watchFn, made } = driveableWatchFn();
+    const flushed: boolean[] = [];
+    const gone: string[] = [];
+    const h = await startWatch({
+      root: dir,
+      onFlush: async (f) => void flushed.push(f.full),
+      onGone: (r) => gone.push(r),
+      watchFn,
+    });
+    made[0]!.emit('rename', null);
+    await vi.waitFor(() => expect(flushed).toContain(true));
+    expect(gone).toEqual([]);
+    h.close();
+  });
+
+  // inotify drops the watch when the folder goes; Node reports that as `close`.
+  it('gives up when the watcher closes on its own and the folder is gone', async () => {
+    const dir = await tmpCopy();
+    const { watchFn, made } = driveableWatchFn();
+    const gone: string[] = [];
+    const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
+    await rm(path.join(dir, 'openspec', 'changes'), { recursive: true, force: true });
+    made[0]!.fire('close');
+    await vi.waitFor(() => expect(gone).toHaveLength(1));
+    expect(gone[0]).toContain('no longer exists');
+    h.close();
+  });
+
+  // Our own close() must never look like the tree disappearing.
+  it('stays quiet when we close the watch ourselves', async () => {
+    const dir = await tmpCopy();
+    const { watchFn, made } = driveableWatchFn();
+    const gone: string[] = [];
+    const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
+    h.close();
+    made[0]!.fire('close');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(gone).toEqual([]);
   });
 
   it('skips a folder that does not exist rather than throwing', async () => {
