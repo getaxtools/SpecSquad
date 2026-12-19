@@ -9,6 +9,7 @@ export * from './policy/jsonSchema.js';
 export { Router, type Routing, type RoutingSource } from './engine/route.js';
 export * from './decisions/store.js';
 export * from './fs/safeWrite.js';
+export * from './fs/paths.js';
 export * from './fs/limits.js';
 export * from './agents/generate.js';
 export * from './project.js';

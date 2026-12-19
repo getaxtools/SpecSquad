@@ -485,4 +485,21 @@ describe('ProjectStore.applyFlush', () => {
       expect(s.project!.changes.map((c) => c.id)).not.toContain('add-yyy');
     });
   });
+
+  it('a drive-letter folder name stays inside the root', async () => {
+    // `classifyPath` keeps the first segment after `openspec/changes/` whatever
+    // it spells, so this reaches `reloadChange` as the folder name `C:`. It must
+    // be joined onto the root, not resolved against it: measured, `path.resolve`
+    // lets the drive letter win and would read `C:\openspec\changes`. Nothing
+    // outside the root may be read, and the store must survive the attempt.
+    expect(classifyPath('openspec/changes/C:/evil')).toEqual({ kind: 'change', dir: 'openspec/changes/C:', archived: false });
+    await withCopy(async (dir) => {
+      const s = new ProjectStore(dir);
+      await s.load();
+      const before = s.project!.changes.map((c) => c.id);
+      await s.applyFlush({ paths: ['openspec/changes/C:/evil'], full: false });
+      expect(s.error).toBeUndefined();
+      expect(s.project!.changes.map((c) => c.id)).toEqual(before);
+    });
+  });
 });

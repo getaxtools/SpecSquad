@@ -140,6 +140,12 @@ export class ProjectStore {
   }
 
   private async reloadChange(dir: string, archived: boolean): Promise<void> {
+    // `path.join`, deliberately, never `path.resolve`: `classifyPath` keeps the
+    // first segment after `openspec/changes/` whatever it spells, so a path like
+    // `openspec/changes/C:/evil` yields the folder name `C:`. Joined, that stays
+    // `<root>\openspec\changes\C:` and simply fails to stat; resolved, the drive
+    // letter would win and read `C:\openspec\changes`, outside the root.
+    // Pinned by "a drive-letter folder name stays inside the root".
     const abs = path.join(this.root, ...dir.split('/'));
     const exists = await fs.lstat(abs).then((s) => s.isDirectory(), () => false);
     if (!exists) {

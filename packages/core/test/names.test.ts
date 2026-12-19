@@ -1,7 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, isInvisibleChar } from '../src/names.js';
+import { cleanName, hasInvisibleChars, isInvisibleChar } from '../src/names.js';
 
 const cp = (...c: number[]) => String.fromCodePoint(...c);
+
+describe('hasInvisibleChars', () => {
+  it.each([
+    ['an ordinary Windows path', 'C:\\plans\\product-specs'],
+    ['an ordinary POSIX path', '/home/me/plans'],
+    ['a path with a plain space', 'C:\\my plans\\specs'],
+    ['an accented name', 'C:\\plänne\\specs'],
+    ['an empty string', ''],
+  ])('is false for %s', (_n, s) => {
+    expect(hasInvisibleChars(s)).toBe(false);
+  });
+
+  it.each([
+    ['a right-to-left override', `C:\\plans\\${cp(0x202e)}dm.txt`],
+    ['a zero-width space', `C:\\pl${cp(0x200b)}ans`],
+    ['a soft hyphen', `C:\\pl${cp(0xad)}ans`],
+    ['a BOM', `C:\\plans\\${cp(0xfeff)}specs`],
+    ['a tab', 'C:\\plans\\a\tb'],
+    ['a newline', 'C:\\plans\\a\nb'],
+  ])('is true for %s', (_n, s) => {
+    expect(hasInvisibleChars(s)).toBe(true);
+  });
+
+  it('agrees with isInvisibleChar on every code point it is given', () => {
+    for (const c of [0x00, 0x20, 0xad, 0x41, 0x200b, 0x202e, 0x2800, 0xfeff]) {
+      expect(hasInvisibleChars(cp(c)), `U+${c.toString(16)}`).toBe(isInvisibleChar(c));
+    }
+  });
+
+  it('is a test, not a rewrite: the caller refuses rather than cleans', () => {
+    // `cleanName` would silently turn this into a different path, which is the
+    // reason paths get their own check.
+    const sneaky = `C:\\plans\\${cp(0x202e)}specs`;
+    expect(hasInvisibleChars(sneaky)).toBe(true);
+    expect(cleanName(sneaky)).not.toBe(sneaky);
+  });
+});
 
 describe('isInvisibleChar', () => {
   it.each([

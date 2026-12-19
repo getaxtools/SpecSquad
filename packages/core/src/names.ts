@@ -24,6 +24,18 @@ export function isInvisibleChar(c: number): boolean {
 }
 
 /**
+ * True when any code point of `s` is invisible or reorders what follows it.
+ *
+ * For text that must be shown as-is rather than cleaned: a filesystem path, say.
+ * `cleanName` would strip the characters, which is right for a name but wrong
+ * for a path, where the cleaned string names a different folder than the one
+ * that would be used. Such a path is refused, and this is the test for it.
+ */
+export function hasInvisibleChars(s: string): boolean {
+  return [...s].some((ch) => isInvisibleChar(ch.codePointAt(0) ?? 0));
+}
+
+/**
  * A person's name for display or storage: invisible characters removed, every run of spaces made
  * one plain space (so two names cannot differ by spacing alone), trimmed, at most `max` characters
  * (code points).

@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { isPathInside } from './paths.js';
 
 /**
  * Every file SpecSquad writes into a user's repo goes through here.
@@ -106,7 +107,9 @@ export function checkTarget(root: string, relPath: string): string {
   const absRoot = path.resolve(root);
   const target = path.resolve(absRoot, relPath);
   const relFromRoot = path.relative(absRoot, target);
-  if (relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot)) {
+  // `isPathInside`, not a `startsWith('..')` test: that one also rejects a
+  // legitimate folder *named* `..foo`, whose relative path begins with `..`.
+  if (!isPathInside(absRoot, target)) {
     throw new UnsafePathError(`path escapes the repo: ${relPath}`);
   }
   const parts = relFromRoot.split(path.sep);
