@@ -18,7 +18,7 @@ See your whole OpenSpec plan in one dashboard, and send each task to the right A
 ## What you get
 
 - **Dashboard**: totals for active changes, open and done tasks, and work waiting for review, plus the task to run next with its tier and why.
-- **Board, Tasks and Finished views**: the Board shows one card per OpenSpec change in status columns, for work in flight. The Tasks view lists every task in one place. The Finished view lists done and archived changes, newest first, grouped by the date their archive folder records — and says so plainly when nothing recorded one. Board and Tasks have search and a tier filter; Finished has search.
+- **Board, Tasks, Finished and Specs views**: the Board shows one card per OpenSpec change in status columns, for work in flight. The Tasks view lists every task in one place. The Finished view lists done and archived changes, newest first, grouped by the date their archive folder records — and says so plainly when nothing recorded one. The Specs view reads `openspec/specs/` and lists each capability's requirements, with what the open changes propose for it. Board and Tasks have search and a tier filter; Finished and Specs have search.
 - **Tiers at a glance**: each tier's model, effort and number of open tasks. Click a tier to filter.
 - **Change a task's tier**: pick a tier on any open task. The choice is saved to `.specsquad/decisions.jsonl` with who made it and when; pick "use rules" to undo it.
 - **Next up and Recently finished**: side bar views with the queue and a feed of finished work. The status bar shows the next task.

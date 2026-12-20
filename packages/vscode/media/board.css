@@ -245,3 +245,26 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
    told apart by colour as well as by the badge's own text. */
 .badge-archived { background: var(--vscode-badge-background, #4d4d4d); color: var(--vscode-badge-foreground, #fff); }
 .badge-done { background: var(--vscode-testing-iconPassed, #388a34); color: var(--vscode-editor-background, #1e1e1e); }
+
+/* ---------- Specs view ---------- */
+
+.specs-view { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 16px; }
+.cap {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--vscode-editorWidget-background, #252526);
+}
+.cap-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cap-name { font-weight: 600; font-size: 1em; }
+/* What the open changes propose here, set apart from what is already agreed. */
+.cap-deltas {
+  list-style: none; margin: 0; padding: 6px 10px;
+  border-left: 2px solid var(--vscode-charts-blue, #3794ff);
+  background: var(--vscode-textBlockQuote-background, #2a2a2a);
+  display: flex; flex-direction: column; gap: 2px; font-size: .9em;
+}
+.reqs { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.req { line-height: 1.5; }
+.req-text { text-align: left; }
+/* A capability an open change proposes that has no merged spec.md yet. */
+.badge-proposed { background: var(--vscode-charts-blue, #3794ff); color: var(--vscode-editor-background, #1e1e1e); align-self: flex-start; }

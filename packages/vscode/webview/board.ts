@@ -10,7 +10,7 @@ import type { DashboardAction } from '../src/messages.js';
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 const vscode = acquireVsCodeApi();
 
-type View = 'board' | 'tasks' | 'finished';
+type View = 'board' | 'tasks' | 'finished' | 'specs';
 /** The story a user has opened on its own: its change folder and section name. */
 interface Focus { dir: string; story: string }
 interface State {
@@ -27,7 +27,7 @@ interface State {
 const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
 const state: State = {
   expanded: Array.isArray(saved.expanded) ? saved.expanded.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 300).slice(0, 500) : [],
-  view: saved.view === 'tasks' || saved.view === 'finished' ? saved.view : 'board',
+  view: saved.view === 'tasks' || saved.view === 'finished' || saved.view === 'specs' ? saved.view : 'board',
   query: typeof saved.query === 'string' ? saved.query : '',
   tier: typeof saved.tier === 'string' ? saved.tier : '',
   finished: saved.finished === true,
@@ -66,7 +66,9 @@ function requestTasks(): void {
   // The Finished view lists changes, not their tasks, so it asks for no task
   // bodies at all. It still needs archived changes in the model, and those
   // arrive with every model; only their tasks are withheld until asked for.
-  if (state.view === 'finished') {
+  // Neither the Finished nor the Specs view needs task bodies: one lists
+  // changes, the other requirements. Both arrive with every model.
+  if (state.view === 'finished' || state.view === 'specs') {
     post({ type: 'expand', dirs: [] });
     return;
   }
@@ -290,7 +292,7 @@ function renderToolbar(m: BoardModel): HTMLElement {
   const bar = el('nav', 'toolbar');
   const tabs = el('div', 'tabs');
   tabs.setAttribute('role', 'tablist');
-  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks'], ['finished', 'Finished']] as const) {
+  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks'], ['finished', 'Finished'], ['specs', 'Specs']] as const) {
     const t = button(label, `tab${state.view === view ? ' active' : ''}`, () => {
       if (state.view === view) return;
       state.view = view;
@@ -334,7 +336,13 @@ function renderToolbar(m: BoardModel): HTMLElement {
   search.id = 'search';
   search.type = 'search';
   search.placeholder =
-    state.view === 'tasks' ? 'Search tasks, refs, changes…' : state.view === 'finished' ? 'Search finished work…' : 'Search changes and tasks…';
+    state.view === 'tasks'
+      ? 'Search tasks, refs, changes…'
+      : state.view === 'finished'
+        ? 'Search finished work…'
+        : state.view === 'specs'
+          ? 'Search requirements…'
+          : 'Search changes and tasks…';
   search.setAttribute('aria-label', 'Search');
   search.value = state.query;
   search.addEventListener('input', () => {
@@ -717,6 +725,109 @@ function renderFinished(m: BoardModel): HTMLElement {
   return wrap;
 }
 
+// ---------- Specs view ----------
+
+/** What each delta kind does to a capability, in the words the files use. */
+const DELTA_VERB: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, {
+  added: 'adds',
+  modified: 'changes',
+  removed: 'removes',
+  renamed: 'renames',
+});
+
+function renderCapability(c: BoardModel['capabilities'][number], m: BoardModel): HTMLElement {
+  const v = vocab(m);
+  const box = el('section', 'cap');
+  const head = el('header', 'cap-head');
+  // The label, never the on-disk name: a name can carry characters that
+  // reorder the line around it. The host finds the file by the name instead.
+  //
+  // A proposed-only capability has no spec.md to open, so it is plain text: a
+  // link the host would refuse is worse than no link.
+  head.append(
+    c.proposedOnly
+      ? el('span', 'cap-name', c.label)
+      : button(c.label, 'link cap-name', () => post({ type: 'openCapability', capability: c.name }), 'Open the spec'),
+    el('span', 'count', String(c.requirements.length + c.truncated)),
+    levelChip(m, 'area'),
+  );
+  if (c.proposedOnly) box.append(el('span', 'badge badge-proposed', 'Proposed'));
+  box.append(head);
+
+  // What the open changes propose here, named by change (3.3).
+  if (c.deltas.length) {
+    const prop = el('ul', 'cap-deltas');
+    for (const d of c.deltas.slice(0, 20)) {
+      const li = el('li');
+      const verb = Object.hasOwn(DELTA_VERB, d.kind) ? DELTA_VERB[d.kind]! : d.kind;
+      li.append(
+        button(d.changeId, 'link', () => post({ type: 'open', dir: d.dir, file: 'spec', capability: c.name }), 'Open the proposed change to this spec'),
+        el('span', 'muted', ` ${verb} ${d.count} ${d.count === 1 ? 'requirement' : 'requirements'}`),
+      );
+      prop.append(li);
+    }
+    box.append(prop);
+  }
+
+  if (!c.requirements.length) {
+    box.append(
+      el(
+        'div',
+        'empty',
+        c.proposedOnly
+          ? 'Nothing merged here yet. This is new, and exists only in the change above.'
+          : c.truncated
+            ? `${c.truncated} requirements are not shown here. Open the spec to read them.`
+            : 'No requirements written yet.',
+      ),
+    );
+    return box;
+  }
+
+  const list = el('ol', 'reqs');
+  for (const r of c.requirements) {
+    const li = el('li', 'req');
+    li.append(button(r.text || '(unnamed requirement)', 'link req-text', () => post({ type: 'openCapability', capability: c.name, line: r.line }), `Open at line ${r.line}`));
+    list.append(li);
+  }
+  box.append(list);
+  if (c.truncated) box.append(el('div', 'empty', `${c.truncated} more are not shown. Open the spec to read them.`));
+  return box;
+}
+
+function renderSpecs(m: BoardModel): HTMLElement {
+  const wrap = el('div', 'specs-view');
+  const v = vocab(m);
+  const areas = plural(v.levels.area).toLowerCase();
+  const query = q();
+  const caps = m.capabilities.filter(
+    (c) => !query || c.label.toLowerCase().includes(query) || c.requirements.some((r) => r.text.toLowerCase().includes(query)),
+  );
+
+  const head = el('header', 'fin-top');
+  head.append(el('h2', undefined, `Specified ${areas}`), el('span', 'count', String(caps.length)));
+  wrap.append(head);
+
+  if (!m.capabilities.length) {
+    // An ordinary state, not a failure: specs may all still live in open
+    // changes, which is how this project's own repo works (3.4).
+    wrap.append(
+      el(
+        'div',
+        'empty big',
+        `No merged specs yet. ${plural(v.levels.epic)} propose changes to a spec, and those land in openspec/specs/ once the work is archived — until then the Board shows what each one proposes.`,
+      ),
+    );
+    return wrap;
+  }
+  if (!caps.length) {
+    wrap.append(el('div', 'empty big', 'No requirements match this search.'));
+    return wrap;
+  }
+  for (const c of caps) wrap.append(renderCapability(c, m));
+  return wrap;
+}
+
 // ---------- Tasks view ----------
 
 function renderTasks(m: BoardModel): HTMLElement {
@@ -937,7 +1048,7 @@ function renderView(): void {
     state.focus = undefined;
     save();
   }
-  const main = state.view === 'tasks' ? renderTasks(current) : state.view === 'finished' ? renderFinished(current) : renderBoard(current);
+  const main = state.view === 'tasks' ? renderTasks(current) : state.view === 'finished' ? renderFinished(current) : state.view === 'specs' ? renderSpecs(current) : renderBoard(current);
   const legend = renderLegend(current);
   view.replaceChildren(...(legend ? [main, legend] : [main]));
 }

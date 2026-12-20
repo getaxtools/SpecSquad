@@ -32,6 +32,23 @@ sources that could be mined are all worse than silence:
 So: no date is shown unless an archive folder recorded one. `work-timeline` is
 the change that captures dates going forward, which is the honest fix.
 
+## What the Specs view counts as proposed
+
+A capability's "proposed" list holds the deltas of **open** changes only. An
+archived change's deltas are already merged into the spec that is being read, so
+showing them as proposed would say finished work is still pending.
+
+A capability an open change proposes that has no merged spec yet is listed too,
+marked **Proposed**, with no link: there is no `openspec/specs/<name>/spec.md` to
+open. Without it a brand-new capability would be invisible until its change was
+archived, in the one view meant to say what the system does. This repo is that
+case — it has no merged specs at all.
+
+Those names come from a change's own `specs/<name>` folder, which `loadSpecs`
+never sees, so they are not covered by R2's check. `resolveCapabilityTarget`
+re-runs `isCapabilityName` on whatever it finds on the model rather than trusting
+where the name came from.
+
 ## Rules from the threat model
 
 Rules **R1** through **R10** come from a design-stage review of this change. R7

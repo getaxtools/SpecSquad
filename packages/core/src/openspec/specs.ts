@@ -31,8 +31,25 @@ export interface SpecsResult {
  */
 const REQUIREMENT = /^###[ \t]+Requirement:(.*)$/i;
 
-/** Windows refuses these as file names whatever the extension (R2). */
-const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+/**
+ * A fence opener or closer: three or more backticks or tildes, optionally
+ * indented. Anchored, one unbounded quantifier, nothing after it (R5).
+ */
+const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+
+/**
+ * Windows refuses these as file names whatever the extension (R2).
+ *
+ * `CONIN$`/`CONOUT$` and the superscript-digit forms (`COM²`) are included:
+ * Win32 resolves those to devices too, and the list in most guides is short by
+ * exactly those.
+ *
+ * This is the one pattern here with two adjacent quantifiers, which R5 forbids
+ * in general. It is measured rather than argued: `con` plus a million spaces
+ * runs in 5 ms, linear in the input, and a directory name is at most 255 bytes
+ * in any case.
+ */
+const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9\u00b2\u00b3\u00b9])[ \t]*(\..*)?$/i;
 
 /** Trim spaces and tabs from both ends without a regex quantifier (R5). */
 function trim(s: string): string {
@@ -57,6 +74,10 @@ export function isCapabilityName(name: string): boolean {
   if (path.basename(name) !== name) return false;
   if (/[/\\:\0]/.test(name)) return false;
   if (RESERVED.test(name)) return false;
+  // A trailing dot or space is allowed. Win32 is documented as stripping them,
+  // which would make `auth.` and `auth` one folder with two names — but
+  // measured on Windows 11 with Node 24, each is created, listed and read back
+  // under the exact name given, so refusing them would reject folders that work.
   return true;
 }
 
@@ -65,7 +86,20 @@ export function parseRequirements(src: string): { requirements: Requirement[]; t
   const requirements: Requirement[] = [];
   let truncated = 0;
   const lines = splitLines(src);
+  // A heading inside a fenced code block is an example of a requirement, not
+  // one. A spec that documents its own format would otherwise count its own
+  // examples, and open the reader at the wrong line.
+  let fence: string | undefined;
   for (let i = 0; i < lines.length; i++) {
+    const f = FENCE.exec(lines[i]!);
+    if (f) {
+      const marker = f[1]!;
+      if (fence === undefined) fence = marker[0];
+      // Closed only by the same character: a ``` block is not ended by a ~~~.
+      else if (marker[0] === fence) fence = undefined;
+      continue;
+    }
+    if (fence !== undefined) continue;
     const m = REQUIREMENT.exec(lines[i]!);
     if (!m) continue;
     if (requirements.length >= MAX_REQUIREMENTS_PER_CAPABILITY) {

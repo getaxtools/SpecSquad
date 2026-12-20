@@ -19,6 +19,15 @@ export const COLUMNS: { status: ChangeStatus; label: string }[] = [
 
 export const MAX_ARCHIVED_CARDS = 20;
 
+/**
+ * Most requirements sent to the webview across all capabilities (R4).
+ *
+ * `openspec/specs/` only grows, and the whole model is serialised on every
+ * update whichever view is open, so the list is capped and the remainder
+ * counted — the same contract as `MAX_TASKS_SENT`.
+ */
+export const MAX_REQUIREMENTS_SENT = 2000;
+
 export type FileKind = 'proposal' | 'design' | 'tasks' | 'spec';
 
 export interface FileLink {
@@ -60,6 +69,37 @@ export interface CardModel {
   /** Only filled for cards the webview has expanded (keeps postMessage small on big repos). */
   tasks: TaskModel[];
   tasksLoaded: boolean;
+}
+
+/** One requirement of a merged capability, as the webview shows it. */
+export interface RequirementModel {
+  text: string;
+  line: number;
+}
+
+/**
+ * One capability under `openspec/specs/`, as the webview shows it.
+ *
+ * `name` and `label` are both carried and never conflated (R6): `label` is what
+ * is drawn, `name` is what an `openCapability` message names so the host can
+ * find this record again. A cleaned label can name a different folder than the
+ * one that was read, so a path is only ever built from `name`, in core.
+ */
+export interface CapabilityModel {
+  name: string;
+  label: string;
+  requirements: RequirementModel[];
+  /** Requirements this capability has beyond what was sent. */
+  truncated: number;
+  /**
+   * True when no `openspec/specs/<name>/spec.md` exists yet and this capability
+   * is known only from what an open change proposes. Listed so a brand-new
+   * capability is visible in the view that answers what the system does, rather
+   * than appearing only once the work is archived.
+   */
+  proposedOnly?: boolean;
+  /** Deltas the open changes propose here, by change (3.3). */
+  deltas: { changeId: string; dir: string; kind: string; count: number }[];
 }
 
 export interface TierInfo {
@@ -136,6 +176,12 @@ export interface BoardModel {
    */
   finishedTotal: number;
   /**
+   * Capabilities under `openspec/specs/`: what the system requires today, with
+   * the deltas the open changes propose for each. Empty in a repo whose specs
+   * all still live in open changes, which is an ordinary state (3.4).
+   */
+  capabilities: CapabilityModel[];
+  /**
    * Which words the board uses. A name, not the table: the webview resolves it,
    * so an unknown value falls back there too rather than arriving half-built.
    */
@@ -188,6 +234,58 @@ function startedTaskKeys(project: Project): string[] {
   return [...keys].slice(0, MAX_TASKS_SENT);
 }
 
+/**
+ * Capabilities with the deltas the open changes propose for each (3.3).
+ *
+ * A `Map`, never an object literal: a capability name comes from a directory
+ * name, so `__proto__` is reachable, unlike a tier name which the policy
+ * allow-lists (R9).
+ *
+ * Requirements are capped across all capabilities together, newest first by
+ * nothing in particular — order is the parser's, which is the directory order —
+ * so a repo past the cap gets whole capabilities, never a half-read one.
+ */
+function toCapabilityModels(project: Project): CapabilityModel[] {
+  const byCapability = new Map<string, CapabilityModel['deltas']>();
+  for (const c of project.changes) {
+    if (c.archived) continue;
+    for (const d of c.deltas) {
+      const list = byCapability.get(d.capability);
+      const entry = { changeId: c.id, dir: c.dir, kind: d.kind, count: d.count };
+      if (list) list.push(entry);
+      else byCapability.set(d.capability, [entry]);
+    }
+  }
+
+  const out: CapabilityModel[] = [];
+  let sent = 0;
+  const merged = new Set(project.capabilities.map((c) => c.name));
+  for (const cap of project.capabilities) {
+    // Whole capabilities only: a list cut mid-capability would read as though
+    // that capability had fewer requirements than it does.
+    const fits = sent + cap.requirements.length <= MAX_REQUIREMENTS_SENT;
+    const requirements = fits ? cap.requirements.map((r) => ({ text: r.text, line: r.line })) : [];
+    if (fits) sent += cap.requirements.length;
+    out.push({
+      name: cap.name,
+      label: cap.label,
+      requirements,
+      // What the parser dropped, plus what did not fit in this message.
+      truncated: cap.truncated + (fits ? 0 : cap.requirements.length),
+      deltas: byCapability.get(cap.name) ?? [],
+    });
+  }
+
+  // Capabilities an open change proposes that have no merged spec yet. Without
+  // these, a brand-new capability is invisible until its change is archived —
+  // in the one view meant to say what the system does.
+  for (const [name, deltas] of byCapability) {
+    if (merged.has(name)) continue;
+    out.push({ name, label: cleanName(name, 80) || name.slice(0, 80), requirements: [], truncated: 0, proposedOnly: true, deltas });
+  }
+  return out;
+}
+
 const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
 
 function emptyModel(state: BoardModel['state'], projectName: string, error?: Error): BoardModel {
@@ -202,6 +300,7 @@ function emptyModel(state: BoardModel['state'], projectName: string, error?: Err
     warnings: [],
     finished: [],
     finishedTotal: 0,
+    capabilities: [],
     vocabulary: 'openspec',
     startedKeys: [],
     updatedAt: new Date().toISOString(),
@@ -308,6 +407,7 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
     vocabulary: vocabulary(opts.vocabulary).id,
     finished: toFinished(cards),
     finishedTotal: countAllFinished(cards),
+    capabilities: toCapabilityModels(project),
     startedKeys: startedTaskKeys(project),
     columns,
     tiers: Object.keys(project.policy.tiers),

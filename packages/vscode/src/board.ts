@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { isPathInside, type Project } from '@specsquad/core';
 import { MAX_TASKS_SENT, noOpenSpecModel, toBoardModel, type BoardModel } from './model.js';
-import { checkOverride, isKnownRef, parseMessage, resolveOpenTarget, type DashboardAction, type WebviewMessage } from './messages.js';
+import { checkOverride, isKnownRef, parseMessage, resolveCapabilityTarget, resolveOpenTarget, type DashboardAction, type WebviewMessage } from './messages.js';
 
 export interface BoardHost {
   /** Folder with the loaded plan; undefined while the workspace has no openspec/ folder. */
@@ -108,6 +108,8 @@ export class BoardPanel {
         return this.onOverride(msg);
       case 'open':
         return this.onOpen(msg);
+      case 'openCapability':
+        return this.openAt(resolveCapabilityTarget(this.model, msg), msg.line);
     }
   }
 
@@ -121,14 +123,24 @@ export class BoardPanel {
     await this.host.setOverride(msg.key, check.changeId, msg.tier);
   }
 
-  private async onOpen(msg: Extract<WebviewMessage, { type: 'open' }>): Promise<void> {
+  private onOpen(msg: Extract<WebviewMessage, { type: 'open' }>): Promise<void> {
+    return this.openAt(resolveOpenTarget(this.model, msg), msg.line);
+  }
+
+  /**
+   * Open a repo-relative path the resolver produced from the model.
+   *
+   * `rel` is undefined when the model does not hold what the message named, in
+   * which case nothing opens. `isPathInside` stays a backstop and is never the
+   * only control: every caller resolves against the model first.
+   */
+  private async openAt(rel: string | undefined, line?: number): Promise<void> {
     const root = this.host.root();
-    const rel = resolveOpenTarget(this.model, msg);
     if (!root || !rel) return;
     const abs = path.resolve(root, ...rel.split('/'));
     if (!isPathInside(root, abs)) return;
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
-    const ln = msg.line ? msg.line - 1 : 0;
+    const ln = line ? line - 1 : 0;
     await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, selection: new vscode.Range(ln, 0, ln, 0) });
   }
 

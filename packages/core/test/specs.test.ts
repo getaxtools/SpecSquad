@@ -101,6 +101,14 @@ describe('isCapabilityName (R2)', () => {
     }
   });
 
+  it('stays linear on a long name, despite the two adjacent quantifiers (R5)', () => {
+    // RESERVED ends `[ \t]*(\..*)?$`, which is the shape R5 forbids in general.
+    // Measured rather than argued, and a directory name is 255 bytes anyway.
+    const start = Date.now();
+    for (const n of [1e4, 1e5, 1e6]) expect(isCapabilityName(`con${' '.repeat(n)}x`)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
   it('refuses a Windows reserved device name, with or without an extension', () => {
     for (const n of ['CON', 'con', 'PRN', 'aux', 'NUL', 'COM1', 'lpt9', 'NUL.md', 'con.txt']) {
       expect(isCapabilityName(n), n).toBe(false);
@@ -178,6 +186,37 @@ describe('loadSpecs', () => {
     expect(byName.get(long)!.label).toHaveLength(80);
   });
 
+  it('keeps two capabilities differing only in case (R6, 5.8)', async () => {
+    const names = ['Auth', 'auth'];
+    const tree = { 'specs/Auth/spec.md': '### Requirement: upper', 'specs/auth/spec.md': '### Requirement: lower' };
+    const reader = {
+      listDirs: async () => names,
+      // Exact-match, so the two names are genuinely distinct entries here. On a
+      // case-insensitive filesystem the OS would give only one name, which is
+      // why the walk keys on the name it was handed and never folds case.
+      readIfExists: async (file: string) => {
+        const key = file.replace(/\\/g, '/');
+        return Object.entries(tree).find(([k]) => key.endsWith(k))?.[1];
+      },
+    };
+    const r = await loadSpecs('/root', reader);
+    expect(r.capabilities.map((c) => c.name)).toEqual(['Auth', 'auth']);
+    // Each keeps its own path: neither silently captures the other's link.
+    expect(r.capabilities.map((c) => c.file)).toEqual(['openspec/specs/Auth/spec.md', 'openspec/specs/auth/spec.md']);
+    expect(r.capabilities.map((c) => c.requirements[0]!.text)).toEqual(['upper', 'lower']);
+  });
+
+  it('keeps two capabilities differing only in Unicode normalisation (R6, 5.8)', async () => {
+    const nfc = 'caf\u00e9'; // é as one code point
+    const nfd = 'cafe\u0301'; // e + combining acute
+    expect(nfc).not.toBe(nfd);
+    const names = [nfc, nfd];
+    const tree = Object.fromEntries(names.map((n, i) => [`specs/${n}/spec.md`, `### Requirement: r${i}`]));
+    const r = await loadSpecs('/root', fakeReader(tree, names));
+    expect(r.capabilities).toHaveLength(2);
+    expect(new Set(r.capabilities.map((c) => c.file)).size).toBe(2);
+  });
+
   it('keeps two capabilities whose cleaned labels collide, and warns (R6)', async () => {
     const plain = 'auth';
     const sneaky = 'au\u200Bth'; // cleans to the same label
@@ -227,8 +266,33 @@ describe('loadRepo reads merged specs', () => {
     expect(r.capabilities[0]!.requirements.map((q) => q.text)).toEqual(['fine']);
     if (linked) {
       // The symlinked folder is simply not a capability: listDirs filters on
-      // isDirectory(), which does not follow a link to a directory.
+      // isDirectory(), which does not follow a link to a directory. There is no
+      // warning because there is nothing to warn about — the entry never looked
+      // like a capability folder in the first place.
       expect(r.capabilities.some((c) => c.name === 'leak')).toBe(false);
+      // And nothing from outside the root reached the requirements.
+      expect(r.capabilities.flatMap((c) => c.requirements.map((q) => q.text))).not.toContain('leaked');
+    }
+  });
+
+  it('does not read a symlinked spec.md (R3, 5.3)', async () => {
+    const d = await repo();
+    const outside = path.join(d, 'outside.md');
+    await writeFile(outside, '### Requirement: leaked\n');
+    const dir = path.join(d, 'openspec/specs/sneaky');
+    await mkdir(dir, { recursive: true });
+    let linked = true;
+    try {
+      await symlink(outside, path.join(dir, 'spec.md'), 'file');
+    } catch {
+      linked = false;
+    }
+    const r = await loadRepo(d);
+    if (linked) {
+      // readIfExists lstats and requires isFile(), so a link is not a file:
+      // the capability is skipped and the outside content never enters.
+      expect(r.capabilities).toEqual([]);
+      expect(r.warnings.some((w) => w.message.includes('leaked'))).toBe(false);
     }
   });
 
