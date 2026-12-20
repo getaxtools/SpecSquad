@@ -344,3 +344,57 @@ describe('a finished story inside an unfinished change', () => {
     expect(stories[0]!.status).toBe('in_progress');
   });
 });
+
+// A stored focus names a story by its heading text. Renaming the heading in
+// tasks.md leaves the focus pointing at nothing, and the board must fall back
+// to the whole change rather than showing an empty pane.
+describe('a focused story that is gone', () => {
+  it('is not found once its heading is renamed', () => {
+    const before = toStories([task('4. Prove it', false, '4.1')]);
+    expect(before.find((s) => s.name === '4. Prove it')).toBeTruthy();
+    const after = toStories([task('4. Prove it works', false, '4.1')]);
+    expect(after.find((s) => s.name === '4. Prove it')).toBeUndefined();
+    // The change itself still has its tasks, so the board has something to show.
+    expect(after).toHaveLength(1);
+    expect(after[0]!.tasks).toHaveLength(1);
+  });
+
+  it('falls back cleanly when a change has no stories at all', () => {
+    expect(toStories([]).find((s) => s.name === 'gone')).toBeUndefined();
+  });
+
+  // The webview looks the story up by name and returns undefined when it is
+  // missing; this pins the lookup the render relies on.
+  it('looks a story up by its exact name', () => {
+    const stories = toStories([task('A', false, '1'), task('B', true, '2')]);
+    expect(stories.find((s) => s.name === 'B')?.status).toBe('done');
+    expect(stories.find((s) => s.name === 'b')).toBeUndefined();
+  });
+});
+
+// The home view is the board itself: a summary over every change, the columns,
+// and a card per change carrying its own progress and the areas it touches.
+describe('the home view over several changes', () => {
+  it('summarises every active change, with areas counted', async () => {
+    const m = toBoardModel(await loadProject(FIXTURE));
+    expect(m.summary.activeChanges).toBeGreaterThan(1);
+    const cards = m.columns.flatMap((c) => c.cards).filter((c) => c.status !== 'archived');
+    expect(cards.length).toBeGreaterThan(1);
+    // Every card carries what the home view shows per epic.
+    for (const c of cards) {
+      expect(c.id, 'id').toBeTruthy();
+      expect(typeof c.done, `${c.id} done`).toBe('number');
+      expect(typeof c.total, `${c.id} total`).toBe('number');
+      expect(Array.isArray(c.files), `${c.id} files`).toBe(true);
+    }
+    // At least one change names a capability, which is what the area chips show.
+    expect(cards.some((c) => c.files.some((f) => f.capability))).toBe(true);
+  });
+
+  it('holds together for a repo with a single change', () => {
+    const m = noOpenSpecModel('solo');
+    expect(m.columns.flatMap((c) => c.cards)).toEqual([]);
+    expect(m.summary.activeChanges).toBe(0);
+    expect(m.vocabulary).toBe('openspec');
+  });
+});

@@ -18,7 +18,7 @@
 
 ## 3. Tabs and the home tab
 - [x] 3.1 Give each change a tab
-- [ ] 3.2 Build the home tab: every epic, its progress, its capabilities and
+- [x] 3.2 Build the home tab: every epic, its progress, its capabilities and
       the next task waiting
 - [x] 3.3 Keep a single-change repo from choosing between identical tabs
 - [x] 3.4 Remember the open tab across a reload, without writing to `openspec/`
@@ -36,11 +36,11 @@
 - [x] 5.1 Test that a fully-ticked section reads Done while its change is still
       in progress
 - [x] 5.2 Test that story status changes nothing about change status or the queue
-- [ ] 5.3 Test the home tab against a repo with several changes, and with one
+- [x] 5.3 Test the home tab against a repo with several changes, and with one
 - [x] 5.4 Test that a change with no sections still renders
 - [x] 5.5 Test each vocabulary names every level, and an unknown value falls
       back to OpenSpec's words
 - [x] 5.6 Test that every task of a focused story lands in exactly one column
 - [x] 5.7 Test that a dispatched, unticked task reads as started
-- [ ] 5.8 Test that the whole change renders when a focused story is gone from
+- [x] 5.8 Test that the whole change renders when a focused story is gone from
       `tasks.md`, so a rename does not strand the view

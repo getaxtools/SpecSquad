@@ -182,11 +182,20 @@ function renderStats(m: BoardModel): HTMLElement {
   const s = m.summary;
   const row = el('section', 'stats');
   row.setAttribute('aria-label', 'Summary');
+  // Named from the chosen vocabulary, so the summary and the cards below it
+  // use the same words. Areas are counted from the capabilities the open
+  // changes touch: what is being specified, not only what is being ticked.
+  const v = vocab(m);
+  const epics = v.levels.epic.toLowerCase();
+  const tasksWord = v.levels.task.toLowerCase();
+  const areas = new Set(
+    m.columns.flatMap((c) => c.cards).filter((c) => c.status !== 'archived').flatMap((c) => c.files.map((f) => f.capability).filter((x): x is string => !!x)),
+  );
   row.append(
-    stat('Active changes', String(s.activeChanges), `${s.inProgress} in progress`),
-    stat('Open tasks', String(s.openTasks), `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
-    stat('Done', `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} tasks`, progress(s.doneTasks, s.totalTasks)),
-    stat('In review', String(s.inReview), s.inReview ? 'waiting for a passing review' : 'nothing waiting'),
+    stat(`Active ${epics}s`, String(s.activeChanges), `${s.inProgress} ${statusLabel(v, 'in_progress').toLowerCase()}`),
+    stat(`Open ${tasksWord}s`, String(s.openTasks), areas.size ? `${areas.size} ${v.levels.area.toLowerCase()}${areas.size === 1 ? '' : 's'} touched` : `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
+    stat(statusLabel(v, 'done'), `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} ${tasksWord}s`, progress(s.doneTasks, s.totalTasks)),
+    stat(statusLabel(v, 'review'), String(s.inReview), s.inReview ? 'waiting for a passing review' : 'nothing waiting'),
   );
   return row;
 }
