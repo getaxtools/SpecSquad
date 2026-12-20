@@ -29,7 +29,9 @@ describe('toRepoPath', () => {
   });
 
   it('watches the folders the extension watches', () => {
-    expect([...WATCH_DIRS]).toEqual(['openspec/changes', '.specsquad']);
+    // openspec/specs too: merged specs are read into capabilities, so an edit
+    // there changes what the product shows.
+    expect([...WATCH_DIRS]).toEqual(['openspec/changes', 'openspec/specs', '.specsquad']);
   });
 });
 

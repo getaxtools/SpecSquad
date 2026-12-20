@@ -31,8 +31,16 @@ export const MAX_BATCH = 1000;
 /** This many events in one second means the tree is gone or churning: stop. */
 export const STORM_EVENTS_PER_SEC = 10000;
 
-/** Folders a host watches, relative to the repo root. */
-export const WATCH_DIRS = ['openspec/changes', '.specsquad'] as const;
+/**
+ * Folders a host watches, relative to the repo root.
+ *
+ * `openspec/specs` is watched as well as `openspec/changes`: merged specs are
+ * read into capabilities, so an edit there changes what the product shows, and
+ * without it the store would never hear of one. `classifyPath` maps any path
+ * under it to a full reload, because one edit can add, rename or remove a
+ * capability and there is no smaller unit than the tree.
+ */
+export const WATCH_DIRS = ['openspec/changes', 'openspec/specs', '.specsquad'] as const;
 
 /** `\\?\C:\...` and `\\.\pipe\...`: Windows reports these when the watched folder itself goes. */
 const EXTENDED_LENGTH = /^[\\/][\\/][?.][\\/]/;

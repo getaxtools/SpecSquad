@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WATCH_DIRS } from '@specsquad/core';
 import { spawnSync } from 'node:child_process';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { promises as fsp, watch as fsWatch } from 'node:fs';
@@ -82,7 +83,22 @@ async function tmpRepo(): Promise<string> {
   dirs.push(d);
   await cp(FIXTURE, d, { recursive: true });
   await mkdir(path.join(d, '.specsquad'), { recursive: true });
+  // Merged specs are watched too, so the fixture needs the folder for a watcher
+  // to exist for it. An absent folder is simply not watched.
+  await mkdir(path.join(d, 'openspec', 'specs'), { recursive: true });
   return d;
+}
+
+/**
+ * The watcher for one watched folder, found by the path it was created with
+ * rather than by position: WATCH_DIRS grows, and a test that counts positions
+ * breaks when it does.
+ */
+function watcherFor<T>(made: T[], args: unknown[][], root: string, dir: string): T {
+  const want = path.join(root, ...dir.split('/'));
+  const i = args.findIndex((a) => a[0] === want);
+  expect(i, `no watcher was created for ${dir}`).toBeGreaterThanOrEqual(0);
+  return made[i]!;
 }
 
 const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
@@ -92,7 +108,7 @@ describe('startWatch: watched folder deleted (QA)', () => {
     const dir = await tmpRepo();
     const { watchFn, args } = faithfulWatchFn();
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: () => {}, watchFn });
-    expect(args.map((a) => a[0])).toEqual([path.join(dir, 'openspec', 'changes'), path.join(dir, '.specsquad')]);
+    expect(args.map((a) => a[0])).toEqual(WATCH_DIRS.map((w) => path.join(dir, ...w.split('/'))));
     for (const a of args) expect(a[1]).toEqual({ recursive: true });
     h.close();
   });
@@ -123,12 +139,12 @@ describe('startWatch: watched folder deleted (QA)', () => {
 
   it('gives up when the folder was replaced by a file', async () => {
     const dir = await tmpRepo();
-    const { watchFn, made } = faithfulWatchFn();
+    const { watchFn, made, args } = faithfulWatchFn();
     const gone: string[] = [];
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
     await rm(path.join(dir, '.specsquad'), { recursive: true, force: true });
     await writeFile(path.join(dir, '.specsquad'), 'not a folder');
-    made[1]!.emit('rename', '');
+    watcherFor(made, args, dir, '.specsquad').emit('rename', '');
     await vi.waitFor(() => expect(gone).toHaveLength(1));
     expect(gone[0]).toBe('.specsquad no longer exists; stopping');
     h.close();
@@ -136,14 +152,14 @@ describe('startWatch: watched folder deleted (QA)', () => {
 
   it('gives up, naming the folder, when .specsquad (the second watched folder) is deleted', async () => {
     const dir = await tmpRepo();
-    const { watchFn, made } = faithfulWatchFn();
+    const { watchFn, made, args } = faithfulWatchFn();
     const gone: string[] = [];
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: (r) => gone.push(r), watchFn });
     await rm(path.join(dir, '.specsquad'), { recursive: true, force: true });
-    made[1]!.emit('rename', '');
+    watcherFor(made, args, dir, '.specsquad').emit('rename', '');
     await vi.waitFor(() => expect(gone).toHaveLength(1));
     expect(gone[0]).toBe('.specsquad no longer exists; stopping');
-    // giving up closes BOTH watchers, including the one for the folder that is fine
+    // giving up closes EVERY watcher, including those for folders that are fine
     expect(made[0]!.closeCalls).toBeGreaterThan(0);
     expect(made[1]!.closeCalls).toBeGreaterThan(0);
     h.close();

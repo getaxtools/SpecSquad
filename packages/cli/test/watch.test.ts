@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WATCH_DIRS } from '@specsquad/core';
 import { spawn, spawnSync } from 'node:child_process';
 import { cp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -152,9 +153,13 @@ describe('startWatch', () => {
     const dir = await tmpCopy();
     // The committed fixture has no .specsquad (it is git-ignored), so make one here.
     await mkdir(path.join(dir, '.specsquad'), { recursive: true });
+    // ...and no openspec/specs either, which is the ordinary case for a repo
+    // whose specs all still live in open changes.
+    await mkdir(path.join(dir, 'openspec/specs'), { recursive: true });
     const { watchFn, made } = fakeWatchFn();
     const h = await startWatch({ root: dir, onFlush: async () => {}, onGone: () => {}, watchFn });
-    expect(made).toHaveLength(2);
+    // Derived, not a literal: WATCH_DIRS grows when a new folder is read.
+    expect(made).toHaveLength(WATCH_DIRS.length);
     h.close();
   });
 

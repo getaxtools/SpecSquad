@@ -131,7 +131,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // (since 1.64, well under this extension's ^1.100.0 engine), while a plain
     // string glob is documented not to add folders outside the workspace.
     const base = vscode.Uri.file(root);
-    for (const glob of ['openspec/changes/**', '.specsquad/*']) {
+    for (const glob of ['openspec/changes/**', 'openspec/specs/**', '.specsquad/*']) {
       const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(base, glob));
       w.onDidCreate(onFs);
       w.onDidChange(onFs);

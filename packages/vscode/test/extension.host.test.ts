@@ -205,7 +205,7 @@ describe('bootstrap watchers (no openspec/ yet)', () => {
     expect(boot.every((w) => w.dispose.mock.calls.length === 1)).toBe(true);
     // the session's own watchers are new and not disposed
     const own = state.watchers.filter((w) => !boot.includes(w));
-    expect(own.map((w) => w.pattern.pattern).sort()).toEqual(['.specsquad/*', 'openspec/changes/**']);
+    expect(own.map((w) => w.pattern.pattern).sort()).toEqual(['.specsquad/*', 'openspec/changes/**', 'openspec/specs/**']);
     expect(own.every((w) => w.dispose.mock.calls.length === 0)).toBe(true);
     // a stale event from the second folder's bootstrap watcher: early return, no new stat, no second session
     const stats = state.stats;
@@ -244,7 +244,7 @@ describe('bootstrap watchers (no openspec/ yet)', () => {
   it('openspec/ present at activation: no bootstrap watchers at all', async () => {
     await withOpenSpec();
     await activate(ctx());
-    expect(state.watchers.map((w) => w.pattern.pattern).sort()).toEqual(['.specsquad/*', 'openspec/changes/**']);
+    expect(state.watchers.map((w) => w.pattern.pattern).sort()).toEqual(['.specsquad/*', 'openspec/changes/**', 'openspec/specs/**']);
   });
 });
 
