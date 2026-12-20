@@ -44,6 +44,8 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 
 Let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`) or the `specsquad next --json` CLI. Without an `openspec/` folder the dashboard explains what is missing, and SpecSquad starts as soon as one appears.
 
+Close each run with `specsquad complete <runId> pass|fail` when it finishes. A `record_run` marks only the start, so until a run is closed the Timeline has a start with no end and honestly reports it as still running; durations appear once both ends are recorded.
+
 ## Settings
 
 | Setting | Default | |
