@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- The status bar tooltip now always names the plan folder SpecSquad is reading. It used to show the path only for a folder outside the workspace, on the grounds that otherwise you know where you are; but the dashboard header shows the *project* name, which an OpenSpec `config.yaml` can set to a product name, so a window reading one repo could announce itself as another and nothing on screen said which folder the numbers came from.
+
 ## 0.2.1
 
 - The extension is unchanged from 0.2.0. That version's tag named a commit whose tests failed on Linux, so it was never published; this is the same extension, released from a commit that passes on both Linux and Windows. The fix behind the new version is in the `specsquad watch` command, which the extension does not use: on Linux, deleting the folder it was watching made it stop silently instead of saying so.
