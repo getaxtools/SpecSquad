@@ -39,6 +39,40 @@ never captured.
 - THEN only the recorded ones are drawn, and the unrecorded ones are listed as
   not recorded
 
+### Requirement: A task card carries its own dates
+Where a task's timing is known, the board SHALL show it on the task itself.
+
+#### Scenario: a task that is done
+- WHEN a task has a start and a completion
+- THEN its card shows when it started, when it closed, and how long it took
+
+#### Scenario: a task in flight
+- WHEN a task has a start and no completion
+- THEN its card shows when it started and does not imply an end
+
+#### Scenario: a task with nothing recorded
+- WHEN a task has no records
+- THEN its card says the time was not recorded, rather than showing a blank or
+  a guessed date
+
+### Requirement: A task names the commits that closed it
+The board SHALL show which commits ticked a task, where that can be determined.
+
+#### Scenario: a task ticked by a commit
+- WHEN a commit changed the line in `tasks.md` that holds a task
+- THEN that commit is named on the task, shortened, so the work can be found in
+  history
+
+#### Scenario: a task no commit explains
+- WHEN no commit can be tied to a task, because the tick was never committed or
+  history was rewritten
+- THEN the task says no commit is linked, and none is invented
+
+#### Scenario: reading history costs nothing in the plan
+- WHEN commits are looked up
+- THEN `openspec/` is only read, and the lookup is bounded so a long history
+  does not stall the board
+
 ### Requirement: Timing is never written to the plan
 Recording when work happened SHALL write only to `.specsquad/`.
 
