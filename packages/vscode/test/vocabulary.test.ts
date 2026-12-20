@@ -315,3 +315,32 @@ describe('startedKeys on the model', () => {
     expect(m.startedKeys).toEqual([]);
   });
 });
+
+// The point of the whole change: a finished section inside an unfinished change
+// used to be drawn as struck-out rows under a column saying In progress.
+describe('a finished story inside an unfinished change', () => {
+  it('reads done while its change is still in progress', () => {
+    const tasks = [task('1. Setup', true, '1.1'), task('1. Setup', true, '1.2'), task('2. Build', false, '2.1')];
+    const stories = toStories(tasks);
+    expect(stories[0]).toMatchObject({ name: '1. Setup', status: 'done', done: 2, total: 2 });
+    // The change itself is not done: one task is unticked.
+    expect(tasks.every((t) => t.done)).toBe(false);
+  });
+
+  it('leaves the change status and the queue alone', async () => {
+    const project = await loadProject(FIXTURE);
+    const before = project.changes.map((c) => c.status);
+    const queueBefore = project.queue.map((q) => q.task.key);
+    const m = toBoardModel(project);
+    for (const col of m.columns) for (const card of col.cards) toStories(card.tasks);
+    expect(project.changes.map((c) => c.status)).toEqual(before);
+    expect(project.queue.map((q) => q.task.key)).toEqual(queueBefore);
+  });
+
+  it('renders a change whose tasks carry no section', () => {
+    const stories = toStories([task('', false, '1'), task('', true, '2')]);
+    expect(stories).toHaveLength(1);
+    expect(stories[0]!.name).toBe('');
+    expect(stories[0]!.status).toBe('in_progress');
+  });
+});

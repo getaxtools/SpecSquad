@@ -241,6 +241,12 @@ function renderTiers(m: BoardModel): HTMLElement {
   return box;
 }
 
+/** Enough tabs for any ordinary plan, bounded so a big repo cannot fill the bar. */
+const MAX_CHANGE_TABS = 12;
+
+/** Quote a value for a CSS attribute selector; change dirs come from the repo. */
+const cssEscape = (v: string) => v.replace(/["\\]/g, '\\$&');
+
 // ---------- toolbar ----------
 
 function renderToolbar(m: BoardModel): HTMLElement {
@@ -258,6 +264,31 @@ function renderToolbar(m: BoardModel): HTMLElement {
     t.setAttribute('role', 'tab');
     t.setAttribute('aria-selected', String(state.view === view));
     tabs.append(t);
+  }
+
+  // One tab per change, after Board and Tasks. Only worth showing when there is
+  // more than one: a single-change repo would be choosing between two tabs that
+  // say the same thing. Selecting one opens that change and scrolls to it,
+  // rather than becoming a third kind of view to keep in step.
+  const cards = m.columns.flatMap((c) => c.cards).filter((c) => c.status !== 'archived');
+  if (cards.length > 1) {
+    for (const card of cards.slice(0, MAX_CHANGE_TABS)) {
+      const open = expanded.has(card.dir) && state.view === 'board' && !state.focus;
+      const t = button(card.id, `tab tab-change${open ? ' active' : ''}`, () => {
+        state.view = 'board';
+        state.focus = undefined;
+        expanded.add(card.dir);
+        save();
+        requestTasks();
+        render();
+        document.querySelector(`[data-dir="${cssEscape(card.dir)}"]`)?.scrollIntoView({ block: 'nearest' });
+      });
+      t.setAttribute('role', 'tab');
+      t.setAttribute('aria-selected', String(open));
+      t.title = `${card.id} \u2014 ${card.done}/${card.total} done`;
+      t.prepend(el('span', `tab-dot dot-${card.status}`));
+      tabs.append(t);
+    }
   }
 
   const search = el('input', 'search');
@@ -449,6 +480,7 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   const open = expanded.has(card.dir);
   const isNext = m.next?.changeId === card.id && card.status !== 'archived';
   const box = el('article', `card${isNext ? ' has-next' : ''}`);
+  box.dataset.dir = card.dir;
   const head = el('button', 'card-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));

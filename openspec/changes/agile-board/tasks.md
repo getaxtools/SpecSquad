@@ -17,11 +17,11 @@
 - [x] 2.3 Leave `deriveStatus`, the queue and every existing count untouched
 
 ## 3. Tabs and the home tab
-- [ ] 3.1 Give each change a tab
+- [x] 3.1 Give each change a tab
 - [ ] 3.2 Build the home tab: every epic, its progress, its capabilities and
       the next task waiting
-- [ ] 3.3 Keep a single-change repo from choosing between identical tabs
-- [ ] 3.4 Remember the open tab across a reload, without writing to `openspec/`
+- [x] 3.3 Keep a single-change repo from choosing between identical tabs
+- [x] 3.4 Remember the open tab across a reload, without writing to `openspec/`
 
 ## 4. The focused story
 - [x] 4.1 Open a story on its own, showing only its tasks
@@ -33,12 +33,12 @@
 - [x] 4.7 Remember the focused story across a reload, as the open tab is
 
 ## 5. Prove it
-- [ ] 5.1 Test that a fully-ticked section reads Done while its change is still
+- [x] 5.1 Test that a fully-ticked section reads Done while its change is still
       in progress
-- [ ] 5.2 Test that story status changes nothing about change status or the queue
+- [x] 5.2 Test that story status changes nothing about change status or the queue
 - [ ] 5.3 Test the home tab against a repo with several changes, and with one
-- [ ] 5.4 Test that a change with no sections still renders
-- [ ] 5.5 Test each vocabulary names every level, and an unknown value falls
+- [x] 5.4 Test that a change with no sections still renders
+- [x] 5.5 Test each vocabulary names every level, and an unknown value falls
       back to OpenSpec's words
 - [x] 5.6 Test that every task of a focused story lands in exactly one column
 - [x] 5.7 Test that a dispatched, unticked task reads as started
