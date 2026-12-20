@@ -282,7 +282,6 @@ function renderTiers(m: BoardModel): HTMLElement {
 }
 
 /** Enough tabs for any ordinary plan, bounded so a big repo cannot fill the bar. */
-const MAX_CHANGE_TABS = 12;
 
 /**
  * The card drawn for each change, so a tab can scroll to it.
@@ -311,33 +310,6 @@ function renderToolbar(m: BoardModel): HTMLElement {
     t.setAttribute('role', 'tab');
     t.setAttribute('aria-selected', String(state.view === view));
     tabs.append(t);
-  }
-
-  // One tab per change, after Board and Tasks. Only worth showing when there is
-  // more than one: a single-change repo would be choosing between two tabs that
-  // say the same thing. Selecting one opens that change and scrolls to it,
-  // rather than becoming a third kind of view to keep in step.
-  const cards = m.columns.flatMap((c) => c.cards).filter((c) => c.status !== 'archived');
-  if (cards.length > 1) {
-    for (const card of cards.slice(0, MAX_CHANGE_TABS)) {
-      const open = expanded.has(card.dir) && state.view === 'board' && !state.focus;
-      // Not role=tab: several changes can be expanded at once, so none of these
-      // is "the selected tab". It is a shortcut that opens a change and scrolls
-      // to it, and saying otherwise would mislead a screen reader.
-      const t = button(card.id, `tab tab-change${open ? ' active' : ''}`, () => {
-        state.view = 'board';
-        state.focus = undefined;
-        expanded.add(card.dir);
-        save();
-        requestTasks();
-        render();
-        cardElements.get(card.dir)?.scrollIntoView({ block: 'nearest' });
-      });
-      t.setAttribute('aria-expanded', String(open));
-      t.title = `${card.id} \u2014 ${card.done}/${card.total} done`;
-      t.prepend(el('span', `tab-dot dot-${card.status}`));
-      tabs.append(t);
-    }
   }
 
   const search = el('input', 'search');

@@ -269,11 +269,6 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .area { font-size: .72em; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); color: var(--muted); }
 
 /* One tab per change, after Board and Tasks. The dot carries its status. */
-.tab-change { display: inline-flex; align-items: center; gap: 6px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--vscode-panel-border); }
-.tab-dot.dot-in_progress { background: var(--vscode-charts-orange, #d18616); }
-.tab-dot.dot-done { background: var(--vscode-testing-iconPassed, #3fb950); }
-.tab-dot.dot-review { background: var(--vscode-charts-purple, #b180d7); }
 
 /* ---------- Finished view ---------- */
 

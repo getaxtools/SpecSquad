@@ -260,3 +260,34 @@ describe('resolveFocus understands a whole change', () => {
     expect(r.story.tasks).toEqual(tasks);
   });
 });
+
+describe('the view strip holds views, and nothing else', () => {
+  // A tab per change used to sit beside Board and Tasks. It was a jump-to-card
+  // shortcut, not a view: it expanded a change and scrolled to it, several
+  // could be "open" at once, and on a board where every card already fits it
+  // did nothing. Sitting in the view strip it read as a sixth view.
+  const tabsFn = board.slice(board.indexOf('function renderToolbar'), board.indexOf("const search = el('input', 'search')"));
+
+  it('renders no per-change tab', () => {
+    expect(board).not.toMatch(/tab-change|MAX_CHANGE_TABS|tab-dot/);
+  });
+
+  it('leaves no orphaned styles for them', () => {
+    expect(css).not.toMatch(/\.tab-change|\.tab-dot/);
+  });
+
+  it('does not scroll the board from the view strip', () => {
+    expect(tabsFn).not.toMatch(/scrollIntoView/);
+  });
+
+  it('still offers every real view', () => {
+    for (const v of ['board', 'tasks', 'finished', 'specs', 'timeline']) {
+      expect(tabsFn.toLowerCase()).toContain(v);
+    }
+  });
+
+  it('marks the real views as tabs, since one of them is always selected', () => {
+    expect(tabsFn).toMatch(/setAttribute\('role', 'tab'\)/);
+    expect(tabsFn).toMatch(/aria-selected/);
+  });
+});
