@@ -466,6 +466,15 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
 
   const meta = el('div', 'meta');
   if (isNext) meta.append(el('span', 'badge next-badge', 'next up'));
+  // A capability is the area the work belongs to, not a level of the task tree:
+  // a change's deltas and its tasks are parallel, so nesting tasks under one
+  // would promise a drill-down with nothing behind it. Shown as a chip here.
+  const areaName = levelLabel(vocab(m), 'area').chosen;
+  for (const a of [...new Set(card.files.filter((f) => f.capability).map((f) => f.capability!))]) {
+    const chip = el('span', 'area', a);
+    chip.title = `${areaName}: ${a}`;
+    meta.append(chip);
+  }
   for (const tier of m.tiers) if (card.tierCounts[tier]) meta.append(el('span', tierClass(tier, m.tiers), `${card.tierCounts[tier]} ${tier}`));
   for (const tag of card.tags) meta.append(el('span', 'tag', `#${tag}`));
   if (card.archivedAt) meta.append(el('span', 'date', card.archivedAt));
@@ -675,6 +684,40 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
   return wrap;
 }
 
+/**
+ * What the words on this board mean, stated once.
+ *
+ * Only worth showing when the chosen vocabulary is not OpenSpec's own: on
+ * OpenSpec every row would say the same word twice. A details element, so it
+ * costs a line until someone wants it.
+ */
+function renderLegend(m: BoardModel): HTMLElement | undefined {
+  const v = vocab(m);
+  const rows = (['epic', 'story', 'task', 'area'] as Level[])
+    .map((lv) => ({ lv, ...levelLabel(v, lv) }))
+    .filter((r) => r.openSpec);
+  if (!rows.length) return undefined;
+  const box = el('details', 'legend');
+  box.append(el('summary', undefined, `What these words mean (${v.label})`));
+  const table = el('table', 'legend-table');
+  for (const r of rows) {
+    const tr = el('tr');
+    const c1 = el('td');
+    c1.append(el('span', `level level-${r.lv}`, r.chosen.toUpperCase()));
+    tr.append(c1, el('td', 'muted', r.openSpec!), el('td', undefined, LEGEND_TEXT[r.lv]));
+    table.append(tr);
+  }
+  box.append(table);
+  return box;
+}
+
+const LEGEND_TEXT: Record<Level, string> = {
+  epic: 'A folder of proposed work under openspec/changes/.',
+  story: 'A heading in tasks.md. Where tasks live.',
+  task: 'One checkbox line in tasks.md.',
+  area: 'The area of behaviour the work specifies.',
+};
+
 function renderView(): void {
   const view = document.getElementById('view');
   if (!view || !current) return;
@@ -689,7 +732,9 @@ function renderView(): void {
     state.focus = undefined;
     save();
   }
-  view.replaceChildren(state.view === 'tasks' ? renderTasks(current) : renderBoard(current));
+  const main = state.view === 'tasks' ? renderTasks(current) : renderBoard(current);
+  const legend = renderLegend(current);
+  view.replaceChildren(...(legend ? [main, legend] : [main]));
 }
 
 function render(): void {

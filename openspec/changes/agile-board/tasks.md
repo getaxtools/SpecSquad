@@ -7,9 +7,9 @@
       word beside it
 - [x] 1.4 Fall back to OpenSpec's words when the setting holds anything else
 - [x] 1.5 Relabel without a reload when the setting changes
-- [ ] 1.6 Show a capability as the area a change belongs to, not as a level
+- [x] 1.6 Show a capability as the area a change belongs to, not as a level
       that tasks hang from
-- [ ] 1.7 Add a short legend, so the mapping is stated once rather than guessed
+- [x] 1.7 Add a short legend, so the mapping is stated once rather than guessed
 
 ## 2. Story status
 - [x] 2.1 Derive a status per section from its own ticks

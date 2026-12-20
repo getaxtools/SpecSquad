@@ -205,3 +205,10 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .tcard-text { font-size: .9em; line-height: 1.4; }
 .tcard-foot { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 7px; font-size: .78em; }
 @media (max-width: 760px) { .kanban { grid-template-columns: 1fr; } }
+
+/* What the chosen words mean. Shown only when they are not OpenSpec's own. */
+.legend { margin-top: 16px; border-top: 1px solid var(--vscode-panel-border); padding-top: 10px; font-size: .85em; }
+.legend summary { cursor: pointer; color: var(--muted); }
+.legend-table { border-collapse: collapse; margin-top: 8px; }
+.legend-table td { padding: 4px 10px 4px 0; vertical-align: top; }
+.area { font-size: .72em; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); color: var(--muted); }
