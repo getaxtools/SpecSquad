@@ -5,6 +5,7 @@ import { loadRepo } from './openspec/repo.js';
 import { loadPolicy, type PolicyIssue, type PolicyResult } from './policy/load.js';
 import type { Policy } from './policy/schema.js';
 import type { Capability, Change, ChangeStatus, OpenSpecRepo, ParseWarning, Task } from './types.js';
+import { changeSpanWithArchive, taskSpans, type ChangeSpan, type TaskSpan } from './timing.js';
 
 export interface TaskView extends Task {
   routing: Routing;
@@ -36,6 +37,14 @@ export interface Project {
    * still live in open changes, which is an ordinary state.
    */
   capabilities: Capability[];
+  /**
+   * When each task started and finished, from SpecSquad's own records. Empty in
+   * a repo that has dispatched nothing, which is the ordinary case: a tick in
+   * `tasks.md` records that a task is done and never when.
+   */
+  taskSpans: Map<string, TaskSpan>;
+  /** One span per change, derived from its tasks' records and its archive date. */
+  changeSpans: ChangeSpan[];
   queue: QueueEntry[];
   recent: RecentItem[];
   /** Overrides whose task no longer exists, or whose tier is gone from the policy. */
@@ -145,6 +154,7 @@ export function buildProject({ repo, policyResult, decisions }: ProjectInputs): 
   if (!policyResult.policy) throw new PolicyError(policyResult.issues);
   const policy = policyResult.policy;
   const router = new Router(policy);
+  const spans = taskSpans(decisions.records);
 
   const seenKeys = new Set<string>();
   const changes: ChangeView[] = repo.changes.map((c) => {
@@ -169,6 +179,8 @@ export function buildProject({ repo, policyResult, decisions }: ProjectInputs): 
     policyIssues: policyResult.issues,
     changes,
     capabilities: repo.capabilities,
+    taskSpans: spans,
+    changeSpans: changes.map((c) => changeSpanWithArchive(c.id, c.tasks.map((t) => t.key), spans, c.archivedAt)),
     queue: buildQueue(changes, policy),
     recent: buildRecent(changes, decisions),
     orphans,

@@ -12,6 +12,7 @@ export * from './decisions/store.js';
 export * from './fs/safeWrite.js';
 export * from './fs/paths.js';
 export * from './fs/limits.js';
+export * from './timing.js';
 export * from './agents/generate.js';
 export * from './project.js';
 export * from './store.js';

@@ -14,7 +14,12 @@ const str = (max: number) => z.optional(z.string().check(z.maxLength(max)));
 const recordSchema = z.strictObject({
   ts: z.string().check(z.maxLength(40)),
   by: z.string().check(z.maxLength(100)),
-  kind: z.enum(['override', 'clear', 'run', 'review']),
+  /**
+   * `run` marks a dispatch and `completed` its end, joined on `runId`. They are
+   * separate records because a run may never finish: a start with no completion
+   * is a real state and is reported as started, never as an instant task.
+   */
+  kind: z.enum(['override', 'clear', 'run', 'review', 'completed']),
   taskKey: str(200),
   changeId: str(200),
   tier: z.optional(z.string().check(z.regex(TIER_NAME))),

@@ -358,6 +358,58 @@ describe('override / clear / record', () => {
   });
 });
 
+describe('complete', () => {
+  /** Record a run and return the runId the command printed. */
+  const startRun = (d: string, ref: string): string => {
+    const r = sq(d, 'record', ref, '--json');
+    expect(r.code).toBe(0);
+    return r.json().runId as string;
+  };
+
+  it('records a completion against a run, giving the task a duration', async () => {
+    const d = await tmpCopy();
+    const runId = startRun(d, 'add-auth#1.1');
+    const r = sq(d, 'complete', runId, 'pass', '--json');
+    expect(r.code).toBe(0);
+    expect(r.json()).toMatchObject({ kind: 'completed', runId, outcome: 'pass' });
+    // The log now holds both halves, which is what a duration is made of.
+    const log = await readFile(path.join(d, '.specsquad/decisions.jsonl'), 'utf8');
+    const kinds = log.split('\n').filter(Boolean).map((l) => JSON.parse(l).kind);
+    expect(kinds).toEqual(['run', 'completed']);
+  });
+
+  it('refuses a run id nobody recorded', async () => {
+    const d = await tmpCopy();
+    const r = sq(d, 'complete', 'abcdefgh', 'pass');
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/no recorded run/);
+  });
+
+  it('refuses to complete the same run twice', async () => {
+    const d = await tmpCopy();
+    const runId = startRun(d, 'add-auth#1.1');
+    expect(sq(d, 'complete', runId, 'pass').code).toBe(0);
+    const again = sq(d, 'complete', runId, 'fail');
+    expect(again.code).not.toBe(0);
+    expect(again.err).toMatch(/already completed/);
+  });
+
+  it('refuses a malformed run id or a bad outcome', async () => {
+    const d = await tmpCopy();
+    const runId = startRun(d, 'add-auth#1.1');
+    expect(sq(d, 'complete', '../../etc/passwd', 'pass').code).not.toBe(0);
+    expect(sq(d, 'complete', 'SHORT', 'pass').code).not.toBe(0);
+    expect(sq(d, 'complete').code).not.toBe(0);
+    expect(sq(d, 'complete', runId, 'maybe').code).not.toBe(0);
+    expect(sq(d, 'complete', runId).code).not.toBe(0);
+  });
+
+  it('is listed in the help', async () => {
+    const d = await tmpCopy();
+    expect(sq(d, 'help').out).toMatch(/complete <runId> pass\|fail/);
+  });
+});
+
 describe('review', () => {
   async function allDone(d: string) {
     const f = path.join(d, 'openspec/changes/add-auth/tasks.md');

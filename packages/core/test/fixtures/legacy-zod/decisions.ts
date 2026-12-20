@@ -6,7 +6,7 @@ import { TIER_NAME } from './schema.js';
 export const legacyRecordSchema = z.strictObject({
   ts: z.string().max(40),
   by: z.string().max(100),
-  kind: z.enum(['override', 'clear', 'run', 'review']),
+  kind: z.enum(['override', 'clear', 'run', 'review', 'completed']),
   taskKey: z.string().max(200).optional(),
   changeId: z.string().max(200).optional(),
   tier: z.string().regex(TIER_NAME).optional(),

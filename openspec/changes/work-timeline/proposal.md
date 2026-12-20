@@ -31,9 +31,16 @@ No invented dates. Work finished before this change was recorded leaves no
 trace, and the timeline says so rather than guessing: an epic with no records
 reads as "not recorded" and is not drawn as if it took no time.
 
-Nothing is mined from git. Reading history would need a child process per file
-and would still be wrong wherever commits were squashed or rebased, so a tick's
-date would look precise while being an artifact of how the repo was maintained.
+No **dates** are mined from git. Reading history for a timestamp would be wrong
+wherever commits were squashed or rebased, so a tick's date would look precise
+while being an artifact of how the repo was maintained. Every date on the
+timeline comes from SpecSquad's own records or from an archive folder's name.
+
+Commits are a different question, and section 3 does read them. A commit is a
+fact about the repository rather than a claim about when work happened: "these
+commits touched this task's line" stays true under a rebase, where "this task
+finished at 14:32 on Tuesday" does not. The lookup is one `git log -L` per task
+asked for, bounded, read-only, and absent git it simply reports nothing.
 
 No writes to `openspec/`. Timing goes in `.specsquad/decisions.jsonl`, which is
 already the append-only log SpecSquad owns.

@@ -46,6 +46,7 @@ Commands:
   override <task> <tier>   Pin a task to a tier (written to .specsquad/decisions.jsonl)
   clear <task>             Remove a task's override
   record <task>            Log that the orchestrator ran a task (for metrics)
+  complete <runId> pass|fail  Log that a recorded run finished, for its duration
   review <change> pass|fail  Log a review result for a change
   dry-run <policy.yaml>    Show which open tasks change tier under a candidate policy
   report                   Tokens (and cost, if prices are set) per tier and task,
@@ -236,6 +237,22 @@ async function run(cmd: string | undefined, args: string[], opts: Opts): Promise
     }
     case 'watch': {
       return await watchCommand(root, opts);
+    }
+    case 'complete': {
+      const p = await loadProject(root);
+      const [runId, outcome] = args;
+      if (!runId || !/^[a-z0-9]{8,32}$/.test(runId)) throw new UsageError('missing or malformed <runId>; "specsquad record" prints one');
+      if (outcome !== 'pass' && outcome !== 'fail') throw new UsageError('outcome must be pass or fail');
+      // The run must exist: a completion naming no run would sit in the log
+      // forever, counted by nothing and explaining nothing.
+      const run = p.decisions.records.find((r) => r.kind === 'run' && r.runId === runId);
+      if (!run) throw new UsageError(`no recorded run with id "${runId}"`);
+      if (p.decisions.records.some((r) => r.kind === 'completed' && r.runId === runId)) {
+        throw new UsageError(`run "${runId}" is already completed`);
+      }
+      const rec = await appendDecision(root, { by: opts.by, kind: 'completed', runId, outcome, taskKey: run.taskKey, changeId: run.changeId });
+      out(opts, rec, () => `completed run ${runId} (${outcome})`);
+      return 0;
     }
     case 'review': {
       const p = await loadProject(root);
