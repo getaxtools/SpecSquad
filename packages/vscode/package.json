@@ -187,6 +187,17 @@
           "scope": "application",
           "markdownDescription": "Name recorded with tier overrides in `.specsquad/decisions.jsonl`. Empty: `unknown`."
         },
+        "specsquad.vocabulary": {
+          "type": "string",
+          "default": "openspec",
+          "enum": ["openspec", "ado", "jira"],
+          "enumDescriptions": [
+            "OpenSpec's own words: change, section, task, capability.",
+            "Azure DevOps: epic, story, task, area path.",
+            "Jira: epic, story, sub-task, component."
+          ],
+          "markdownDescription": "What the board calls each level of a plan. OpenSpec's own word is always shown beside the one you pick, so the board and the files on disk stay recognisably the same thing. SpecSquad asks once the first time a board is opened."
+        },
         "specsquad.rootPath": {
           "type": "string",
           "default": "",

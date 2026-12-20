@@ -1,12 +1,12 @@
 ## 1. The vocabulary
-- [ ] 1.1 Add `specsquad.vocabulary`: `ado`, `jira` or `openspec`, defaulting
+- [x] 1.1 Add `specsquad.vocabulary`: `ado`, `jira` or `openspec`, defaulting
       to OpenSpec's own words
-- [ ] 1.2 Ask once, the first time the board is opened, and keep the answer in
+- [x] 1.2 Ask once, the first time the board is opened, and keep the answer in
       the setting rather than asking again
 - [ ] 1.3 Name every level from the chosen vocabulary, and keep OpenSpec's own
       word beside it
 - [x] 1.4 Fall back to OpenSpec's words when the setting holds anything else
-- [ ] 1.5 Relabel without a reload when the setting changes
+- [x] 1.5 Relabel without a reload when the setting changes
 - [ ] 1.6 Show a capability as the area a change belongs to, not as a level
       that tasks hang from
 - [ ] 1.7 Add a short legend, so the mapping is stated once rather than guessed

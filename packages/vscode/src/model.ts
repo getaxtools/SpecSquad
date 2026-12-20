@@ -3,6 +3,7 @@
  * No vscode imports here, so it can be unit-tested with vitest.
  */
 import { cleanName, taskRef, type ChangeStatus, type Project } from '@specsquad/core';
+import { vocabulary, type VocabularyName } from './vocabulary.js';
 
 export const COLUMNS: { status: ChangeStatus; label: string }[] = [
   { status: 'proposed', label: 'Proposed' },
@@ -142,6 +143,11 @@ export interface BoardModel {
    * can come from anywhere.
    */
   externalRoot?: string;
+  /**
+   * Which words the board uses. A name, not the table: the webview resolves it,
+   * so an unknown value falls back there too rather than arriving half-built.
+   */
+  vocabulary: VocabularyName;
   updatedAt: string;
 }
 
@@ -154,6 +160,8 @@ export interface BoardOptions {
   maxTasks?: number;
   /** Set only for a plan folder outside the workspace; see `BoardModel.externalRoot`. */
   externalRoot?: string;
+  /** The `specsquad.vocabulary` setting. Unknown values fall back to OpenSpec's words. */
+  vocabulary?: string;
 }
 
 /**
@@ -180,6 +188,7 @@ function emptyModel(state: BoardModel['state'], projectName: string, error?: Err
     summary: emptySummary(),
     policySource: 'builtin',
     warnings: [],
+    vocabulary: 'openspec',
     updatedAt: new Date().toISOString(),
     ...(error ? { error: error.message } : {}),
   };
@@ -271,6 +280,7 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
   const model: BoardModel = {
     state: 'ok',
     project: baseName(project.root),
+    vocabulary: vocabulary(opts.vocabulary).id,
     columns,
     tiers: Object.keys(project.policy.tiers),
     tierInfo: Object.entries(project.policy.tiers).map(([name, t]) => ({ name, model: t.model, effort: t.effort, ...(t.description ? { description: t.description } : {}) })),

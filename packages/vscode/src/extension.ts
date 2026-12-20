@@ -4,6 +4,7 @@ import { Batcher, ProjectStore, appendDecision, assertRealRoot, cleanName, hasIn
 import { chooseRoot, isInWorkspace, pathKey, type RootChoice } from './rootChoice.js';
 import { toBoardModel, type BoardModel } from './model.js';
 import { BoardPanel, type BoardHost } from './board.js';
+import { VOCABULARIES } from './vocabulary.js';
 import type { DashboardAction } from './messages.js';
 import { NextUpProvider, RecentProvider } from './trees.js';
 import { registerPolicyEditor, showUsageReport } from './policyEditor.js';
@@ -67,7 +68,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const publish = () => {
     if (!session) return;
     const { store } = session;
-    session.model = toBoardModel(store.project, store.error, { expanded: new Set() });
+    session.model = toBoardModel(store.project, store.error, { expanded: new Set(), vocabulary: settingVocabulary() });
     nextUp.update(store.project);
     recent.update(store.project);
     BoardPanel.current?.update();
@@ -303,6 +304,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     projectName: () => session?.name ?? vscode.workspace.workspaceFolders?.[0]?.name ?? '',
     /** Full path only for a plan outside the workspace, where the name alone would mislead. */
     externalRoot: () => (session?.external ? session.root : undefined),
+    vocabulary: () => settingVocabulary(),
     project: () => session?.store.project,
     error: () => session?.store.error,
     refresh: async () => session?.reload(),
@@ -321,7 +323,37 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       publish();
     },
   };
-  const openDashboard = () => BoardPanel.show(context.extensionUri, host);
+  /**
+   * Ask once which words the board should use, then never again.
+   *
+   * Asked when a board is first opened, not at activation: `onStartupFinished`
+   * loads this extension in every window, and a question there would interrupt
+   * windows that have nothing to do with SpecSquad. Dismissing counts as asked,
+   * so a user who ignores it keeps OpenSpec's own words and is left alone.
+   *
+   * The flag is in `globalState`, which a repo cannot write; the answer itself
+   * goes to the setting, so it is visible and changeable like any other.
+   */
+  const askVocabularyOnce = async (): Promise<void> => {
+    if (context.globalState.get<boolean>(VOCAB_ASKED_KEY)) return;
+    await context.globalState.update(VOCAB_ASKED_KEY, true);
+    const picked = await vscode.window.showInformationMessage(
+      'SpecSquad can name a plan in words you already use. Which fits you best?',
+      ...VOCABULARIES.map((v) => v.label),
+    );
+    const match = VOCABULARIES.find((v) => v.label === picked);
+    if (!match) return; // dismissed: OpenSpec's own words, and no second ask
+    try {
+      await vscode.workspace.getConfiguration('specsquad').update('vocabulary', match.id, vscode.ConfigurationTarget.Global);
+    } catch (e) {
+      await reportError('could not save the vocabulary', e as Error);
+    }
+  };
+
+  const openDashboard = () => {
+    BoardPanel.show(context.extensionUri, host);
+    void askVocabularyOnce();
+  };
 
   context.subscriptions.push(
     status,
@@ -349,6 +381,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (e.affectsConfiguration('specsquad.vocabulary')) {
+        // Only the words change, so republish what is already loaded rather
+        // than re-reading the plan.
+        publish();
+        BoardPanel.current?.update();
+      }
       if (!e.affectsConfiguration('specsquad.rootPath')) return;
       // Editing the setting is the user asking for that folder, so this may put
       // the confirmation up; activation may not.
@@ -445,7 +483,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 export function deactivate(): void {}
 
+/**
+ * The words the board uses. Read on every build rather than cached, so changing
+ * the setting shows at the next publish without a reload.
+ *
+ * Plain `get`, unlike `rootPath`: a vocabulary is a display preference with no
+ * reach outside the board, so a workspace suggesting one for its contributors
+ * is helpful rather than something to defend against.
+ */
+const settingVocabulary = (): string | undefined => vscode.workspace.getConfiguration('specsquad').get<string>('vocabulary');
+
 const APPROVED_KEY = 'specsquad.approvedRoots';
+/** Set once the vocabulary question has been put, answered or not. */
+const VOCAB_ASKED_KEY = 'specsquad.vocabularyAsked';
 /** Enough for anyone's plan folders, and bounded so the key cannot grow without end. */
 const MAX_APPROVED = 50;
 

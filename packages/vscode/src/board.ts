@@ -15,6 +15,8 @@ export interface BoardHost {
    * where the folder name is already on screen in the file explorer.
    */
   externalRoot(): string | undefined;
+  /** The `specsquad.vocabulary` setting, read fresh so a change needs no reload. */
+  vocabulary(): string | undefined;
   project(): Project | undefined;
   error(): Error | undefined;
   refresh(): Promise<void>;
@@ -71,9 +73,10 @@ export class BoardPanel {
     const project = this.host.project();
     const t = this.tasksFor;
     const externalRoot = this.host.externalRoot();
-    if (!t.all) return toBoardModel(project, this.host.error(), { expanded: t.dirs, externalRoot });
+    const vocabulary = this.host.vocabulary();
+    if (!t.all) return toBoardModel(project, this.host.error(), { expanded: t.dirs, externalRoot, vocabulary });
     const dirs = new Set((project?.changes ?? []).filter((c) => !c.archived || t.finished).map((c) => c.dir));
-    return toBoardModel(project, this.host.error(), { expanded: dirs, maxTasks: MAX_TASKS_SENT, externalRoot });
+    return toBoardModel(project, this.host.error(), { expanded: dirs, maxTasks: MAX_TASKS_SENT, externalRoot, vocabulary });
   }
 
   private async onMessage(raw: unknown): Promise<void> {

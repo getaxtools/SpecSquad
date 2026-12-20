@@ -15,7 +15,11 @@ import {
   vocabulary,
   type Level,
 } from '../src/vocabulary.js';
-import { toStories, type TaskModel } from '../src/model.js';
+import { noOpenSpecModel, toBoardModel, toStories, type TaskModel } from '../src/model.js';
+import { loadProject } from '@specsquad/core';
+import { fileURLToPath } from 'node:url';
+
+const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 
 const LEVELS: Level[] = ['epic', 'story', 'task', 'area'];
 
@@ -194,5 +198,28 @@ describe('toStories', () => {
     const s = toStories(tasks);
     expect(s.flatMap((x) => x.tasks)).toEqual(tasks);
     expect(s.reduce((n, x) => n + x.total, 0)).toBe(tasks.length);
+  });
+});
+
+describe('the model carries the vocabulary', () => {
+  it('defaults to OpenSpec when the setting is unset', async () => {
+    const m = toBoardModel(await loadProject(FIXTURE));
+    expect(m.vocabulary).toBe('openspec');
+  });
+
+  it.each(['ado', 'jira', 'openspec'])('carries %s through', async (name) => {
+    const m = toBoardModel(await loadProject(FIXTURE), undefined, { vocabulary: name });
+    expect(m.vocabulary).toBe(name);
+  });
+
+  // The setting is a string a user or an older version can write, so a value
+  // this build does not know must not reach the webview as-is.
+  it.each(['nonsense', '__proto__', 'ADO', ''])('resolves %o to openspec before sending', async (bad) => {
+    const m = toBoardModel(await loadProject(FIXTURE), undefined, { vocabulary: bad });
+    expect(m.vocabulary).toBe('openspec');
+  });
+
+  it('is set even on a board with no openspec folder', () => {
+    expect(noOpenSpecModel('demo').vocabulary).toBe('openspec');
   });
 });
