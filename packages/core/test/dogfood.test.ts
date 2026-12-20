@@ -41,6 +41,17 @@ describe('SpecSquad on its own repo', () => {
     }
   });
 
+  it('every change records what it changes as spec deltas', () => {
+    // A change that ships behaviour and writes no requirement leaves the specs
+    // telling only half the story: the tasks say what was done, nothing says
+    // what the result has to keep doing. Caught here rather than at review,
+    // because this repo's own plan is the one nobody is reviewing.
+    for (const c of p.changes) {
+      const total = c.deltas.reduce((n, d) => n + d.count, 0);
+      expect(total, `${c.id} specs/*/spec.md`).toBeGreaterThan(0);
+    }
+  });
+
   it('every task gets a tier, a model and a reason', () => {
     const tasks = p.changes.flatMap((c) => c.tasks);
     expect(tasks.length).toBeGreaterThan(0);

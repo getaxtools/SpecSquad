@@ -25,12 +25,24 @@
       the workspace cannot skip the question
 - [x] 3.4 Refuse a path containing invisible or direction characters
 - [x] 3.5 Show the full path on the board and in the status-bar tooltip
+      (shipped here for a folder outside the workspace only; the tooltip names
+      the folder either way from 0.2.2, because the board header shows the
+      project name, which an OpenSpec config can set to a product name)
 
 ## 4. Prove it
+- [x] 4.0 Record the behaviour as spec deltas under `specs/planning/`, so the
+      requirements this change ships are written down and not only implied by
+      its tasks
 - [x] 4.1 Unit-test the resolver: setting wins, blank falls back, bad shape is
       refused with a readable reason
 - [x] 4.2 Test that the approval is keyed by the canonical path and stored in
       `globalState`, never `workspaceState`
 - [x] 4.3 Mutation-test every new guard (12 of 12 caught)
 - [ ] 4.4 Manual F5 check: a plan folder outside the workspace loads, watches
-      and writes (no automated test drives a real VS Code watcher)
+      and writes. Everything here that a mocked `vscode` API can show is
+      covered in `packages/vscode/test/extension.host.test.ts` — resolution,
+      the confirmation, where the approval is stored, the refusals, disposal
+      on switch. What is left for a human is the one thing the mocks cannot
+      stand in for: a real `createFileSystemWatcher` on a folder outside the
+      workspace actually firing. Needs the owner at an F5 window; there is no
+      `@vscode/test-electron` harness in this repo to automate it.
