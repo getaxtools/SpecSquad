@@ -268,3 +268,26 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .req-text { text-align: left; }
 /* A capability an open change proposes that has no merged spec.md yet. */
 .badge-proposed { background: var(--vscode-charts-blue, #3794ff); color: var(--vscode-editor-background, #1e1e1e); align-self: flex-start; }
+
+/* ---------- Timeline view ---------- */
+
+.timeline-view { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 16px; }
+.tgroup { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.trow {
+  display: grid; grid-template-columns: minmax(140px, 2fr) minmax(120px, 3fr) minmax(150px, auto);
+  gap: 10px; align-items: center; padding: 5px 10px;
+  border-top: 1px solid var(--border); font-size: .9em;
+}
+.trow:first-child { border-top: 0; font-weight: 600; background: var(--vscode-editorWidget-background, #252526); }
+.trow-d1 .trow-label { padding-left: 12px; }
+.trow-d2 .trow-label { padding-left: 24px; color: var(--muted); }
+.trow-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The track is the window every bar is measured against, so an empty one is
+   meaningful: it says this row's extent was never recorded. */
+.ttrack { height: 10px; border-radius: 5px; background: var(--vscode-editorWidget-border, #3c3c3c); position: relative; }
+.tbar { height: 100%; border-radius: 5px; background: var(--vscode-charts-blue, #3794ff); min-width: 2px; }
+/* An end that came from an archive folder is a day, not a measurement. */
+.tbar-archive { background: var(--vscode-charts-purple, #b180d7); opacity: .7; }
+.tbar-fail { background: var(--vscode-charts-red, #f14c4c); }
+.trow-when { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; color: var(--muted); font-size: .9em; }
+.tdur { color: var(--fg); font-variant-numeric: tabular-nums; }

@@ -21,16 +21,16 @@ and would be SpecSquad's first child process. See `design.md`.
 - [x] 3.1 Decide whether to read commits at all, and record why
 
 ## 4. Show it
-- [ ] 4.1 Draw a timeline per epic, with its stories and tasks
-- [ ] 4.2 Put started, closed and duration on a task card
-- [ ] 4.3 Say plainly when a repo has recorded nothing, and draw no bars
-- [ ] 4.4 List unrecorded work as unrecorded rather than hiding it
+- [x] 4.1 Draw a timeline per epic, with its stories and tasks
+- [x] 4.2 Put started, closed and duration on a task card
+- [x] 4.3 Say plainly when a repo has recorded nothing, and draw no bars
+- [x] 4.4 List unrecorded work as unrecorded rather than hiding it
 
 ## 5. Prove it
 - [x] 5.1 Test that a start and completion give a duration, and a lone start
       does not
 - [x] 5.2 Test a change spanning earliest start to latest completion
-- [ ] 5.3 Test a repo with no decisions log renders an explanation, not a chart
+- [x] 5.3 Test a repo with no decisions log renders an explanation, not a chart
 - [x] 5.4 Test that recording a completion writes only under `.specsquad/`
 - [x] 5.5 Moved with section 3, split into the lookup's own tests
 - [x] 5.6 Test that a card with no timing says not recorded, never a blank date
@@ -45,5 +45,9 @@ and would be SpecSquad's first child process. See `design.md`.
 - [x] 6.5 Keep a retried task's first start (R15)
 - [x] 6.6 Refuse a malformed, unknown or already-completed runId at the CLI (R15)
 - [x] 6.7 Never mix an archive day with an instant to make a duration (R16)
-- [ ] 6.8 Send only finite bar geometry within 0-100, and assert it in the
+- [x] 6.8 Send only finite bar geometry within 0-100, and assert it in the
       webview (R17)
+- [x] 6.9 Accept only the UTC ISO form as a record's timestamp, so a committed
+      log cannot name an instant that squeezes every real bar to nothing (R20)
+- [x] 6.10 Close a change only when every one of its tasks has a completion, so
+      a change never reads closed above an open story (R21)

@@ -7,6 +7,7 @@ import { countAllFinished, toFinished, type FinishedGroup } from './finished.js'
 import { vocabulary, type VocabularyName } from './vocabulary.js';
 export { toStories, type StoryModel } from './stories.js';
 export { countAllFinished, countFinished, MAX_FINISHED_SENT, toFinished, type FinishedCard, type FinishedGroup } from './finished.js';
+export { formatDuration, formatWhen, isDrawable, mergeSpans, timelineScale, toBar, type Bar, type TimelineScale } from './timeline.js';
 
 export const COLUMNS: { status: ChangeStatus; label: string }[] = [
   { status: 'proposed', label: 'Proposed' },
@@ -53,6 +54,8 @@ export interface TaskModel {
   /** Who pinned the tier, when source is override. */
   overriddenBy?: string;
   overriddenAt?: string;
+  /** When this task ran, as far as the records go. Absent when nothing was recorded. */
+  span?: SpanModel;
 }
 
 export interface CardModel {
@@ -66,6 +69,8 @@ export interface CardModel {
   archivedAt?: string;
   tierCounts: Record<string, number>;
   files: FileLink[];
+  /** When this change started and finished, as far as the records go. */
+  span?: SpanModel;
   /** Only filled for cards the webview has expanded (keeps postMessage small on big repos). */
   tasks: TaskModel[];
   tasksLoaded: boolean;
@@ -100,6 +105,21 @@ export interface CapabilityModel {
   proposedOnly?: boolean;
   /** Deltas the open changes propose here, by change (3.3). */
   deltas: { changeId: string; dir: string; kind: string; count: number }[];
+}
+
+/**
+ * One task's recorded timing, as the webview shows it.
+ *
+ * Every field is absent when nothing was recorded, which is the ordinary case:
+ * a tick in `tasks.md` says a task is done and never when.
+ */
+export interface SpanModel {
+  startedAt?: string;
+  endedAt?: string;
+  durationMs?: number;
+  outcome?: 'pass' | 'fail';
+  /** The end is an archive folder's date, so it is a day and not a time (R16). */
+  finishFromArchive?: boolean;
 }
 
 export interface TierInfo {
@@ -192,6 +212,11 @@ export interface BoardModel {
    * started. Empty in a repo that has sent nothing to a model.
    */
   startedKeys: string[];
+  /**
+   * True when the repo has recorded no timing at all, so the timeline explains
+   * itself rather than drawing an empty chart (4.3).
+   */
+  anyTiming: boolean;
   updatedAt: string;
 }
 
@@ -286,6 +311,23 @@ function toCapabilityModels(project: Project): CapabilityModel[] {
   return out;
 }
 
+/**
+ * A core span as the webview sees it: the same fields, with nothing added.
+ *
+ * Every optional stays optional. A missing end is a task still running, and
+ * filling it in — with `now`, with the start, with anything — would turn "not
+ * finished" into a measurement.
+ */
+function toSpanModel(span: { startedAt?: string; endedAt?: string; durationMs?: number; outcome?: 'pass' | 'fail'; finishFromArchive?: boolean }): SpanModel {
+  const out: SpanModel = {};
+  if (span.startedAt) out.startedAt = span.startedAt;
+  if (span.endedAt) out.endedAt = span.endedAt;
+  if (span.durationMs !== undefined) out.durationMs = span.durationMs;
+  if (span.outcome) out.outcome = span.outcome;
+  if (span.finishFromArchive) out.finishFromArchive = true;
+  return out;
+}
+
 const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
 
 function emptyModel(state: BoardModel['state'], projectName: string, error?: Error): BoardModel {
@@ -303,6 +345,7 @@ function emptyModel(state: BoardModel['state'], projectName: string, error?: Err
     capabilities: [],
     vocabulary: 'openspec',
     startedKeys: [],
+    anyTiming: false,
     updatedAt: new Date().toISOString(),
     ...(error ? { error: error.message } : {}),
   };
@@ -352,6 +395,8 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
         reason: t.routing.reason,
         next: nextKeys.has(t.key),
       };
+      const span = project.taskSpans.get(t.key);
+      if (span) tm.span = toSpanModel(span);
       const o = t.routing.source === 'override' ? project.decisions.overrides.get(t.key) : undefined;
       if (o) {
         // decisions.jsonl is committed text anyone can edit: strip characters that could disguise the name.
@@ -362,6 +407,10 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
     });
     const card: CardModel = { dir: c.dir, id: c.id, status: c.status, done: c.done, total: c.total, tags: c.tags, tierCounts, files, tasks, tasksLoaded: loaded };
     if (c.archivedAt) card.archivedAt = c.archivedAt;
+    const cs = project.changeSpans.find((x) => x.changeId === c.id);
+    // Only when something was recorded: an empty span object would read as a
+    // measured span of nothing rather than as work nobody timed.
+    if (cs && (cs.startedAt || cs.endedAt)) card.span = toSpanModel(cs);
     return card;
   });
 
@@ -409,6 +458,11 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
     finishedTotal: countAllFinished(cards),
     capabilities: toCapabilityModels(project),
     startedKeys: startedTaskKeys(project),
+    // What the rows can actually show, not what the log holds. A run whose
+    // taskKey names a task that no longer exists (its text was edited) still
+    // counts in `taskSpans.size`, and trusting that drew a Timeline where every
+    // row read "Not recorded" instead of saying nothing has been timed (4.3).
+    anyTiming: cards.some((c) => c.span || c.tasks.some((t) => t.span)),
     columns,
     tiers: Object.keys(project.policy.tiers),
     tierInfo: Object.entries(project.policy.tiers).map(([name, t]) => ({ name, model: t.model, effort: t.effort, ...(t.description ? { description: t.description } : {}) })),

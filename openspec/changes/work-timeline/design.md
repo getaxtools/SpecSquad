@@ -75,6 +75,44 @@ asserts that and drops a bar that fails rather than writing `NaN%` to
 confident one. The webview never calls `new Date()` on a value it did not
 receive pre-formatted.
 
+### R20 — a timestamp in the log is the UTC ISO form, or it is not read
+
+`.specsquad/decisions.jsonl` is committed, so anyone who can open a PR appends a
+line to it. Capping `ts` at 40 characters was not enough, and a security review
+measured both consequences:
+
+- `Date.parse` accepts implementation-defined forms, so `"December 25, 2026 EST"`
+  gives two developers on different machines different instants from the same
+  committed file.
+- The extended-year form `+275760-09-13T00:00:00.000Z` is 27 characters and
+  parses to the largest time value JS holds. One such line stretched the
+  Timeline's window to 273,728 years and squeezed a genuine one-hour bar to
+  `widthPct = 4.167e-8` — about 3.3e-7 px on an 800 px track. Every real bar
+  silently disappears while the planted one fills the row. No geometry rule is
+  broken: the numbers stay finite and in range, so R17 does not catch it.
+
+So the schema accepts only what `toISOString()` writes:
+`/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/`. `appendDecision` always
+satisfies it, and a line that does not is dropped with a warning like any other
+malformed record. This is at the schema rather than per-consumer, so every record
+kind benefits: `override` records surface `ts` as `overriddenAt` and were never
+validated at all.
+
+Comparing instants (`earlier()`, `mergeSpans`) stays in place behind it. Those
+functions are exported and take any string, and defence in depth is cheaper than
+proving no second caller ever appears. `formatWhen` likewise refuses an ISO string
+that is not 24 characters rather than slicing at fixed offsets, which rendered
+`+275760-09-13T00:00:00.000Z` as the date `+275760-09 13T00`.
+
+### R21 — a change and its stories agree about being finished
+
+A change row and the story rows beneath it answer the same question, so they use
+the same rule: **every** task has a recorded completion, not merely every task
+that was started. A story with one finished task and two never run has not
+finished, and a change above it must not read `Closed` while those rows are open.
+Distinct task keys are counted, so a repeated key cannot hold a finished change
+open.
+
 ### R11–R14, R18, R19 — the git lookup (section 3)
 
 These govern section 3 only, and section 3 is **not built**. See below.

@@ -3,6 +3,7 @@
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
 import { countFinished, toFinished, type FinishedCard } from '../src/finished.js';
+import { formatDuration, formatWhen, isDrawable, mergeSpans, timelineScale, toBar, type TimelineScale } from '../src/timeline.js';
 import { resolveFocus, toColumns, toStories, type StoryModel } from '../src/stories.js';
 import { levelLabel, plural, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
@@ -10,7 +11,7 @@ import type { DashboardAction } from '../src/messages.js';
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 const vscode = acquireVsCodeApi();
 
-type View = 'board' | 'tasks' | 'finished' | 'specs';
+type View = 'board' | 'tasks' | 'finished' | 'specs' | 'timeline';
 /** The story a user has opened on its own: its change folder and section name. */
 interface Focus { dir: string; story: string }
 interface State {
@@ -27,7 +28,7 @@ interface State {
 const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
 const state: State = {
   expanded: Array.isArray(saved.expanded) ? saved.expanded.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 300).slice(0, 500) : [],
-  view: saved.view === 'tasks' || saved.view === 'finished' || saved.view === 'specs' ? saved.view : 'board',
+  view: ['tasks', 'finished', 'specs', 'timeline'].includes(saved.view ?? '') ? (saved.view as View) : 'board',
   query: typeof saved.query === 'string' ? saved.query : '',
   tier: typeof saved.tier === 'string' ? saved.tier : '',
   finished: saved.finished === true,
@@ -70,6 +71,12 @@ function requestTasks(): void {
   // changes, the other requirements. Both arrive with every model.
   if (state.view === 'finished' || state.view === 'specs') {
     post({ type: 'expand', dirs: [] });
+    return;
+  }
+  // The timeline draws tasks, so it needs them all, finished ones included:
+  // a finished task is precisely the one with both ends recorded.
+  if (state.view === 'timeline') {
+    post({ type: 'expand', dirs: [], all: true, finished: true });
     return;
   }
   post({ type: 'expand', dirs: [...expanded].slice(0, 500) });
@@ -292,7 +299,7 @@ function renderToolbar(m: BoardModel): HTMLElement {
   const bar = el('nav', 'toolbar');
   const tabs = el('div', 'tabs');
   tabs.setAttribute('role', 'tablist');
-  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks'], ['finished', 'Finished'], ['specs', 'Specs']] as const) {
+  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks'], ['finished', 'Finished'], ['specs', 'Specs'], ['timeline', 'Timeline']] as const) {
     const t = button(label, `tab${state.view === view ? ' active' : ''}`, () => {
       if (state.view === view) return;
       state.view = view;
@@ -342,7 +349,9 @@ function renderToolbar(m: BoardModel): HTMLElement {
         ? 'Search finished work…'
         : state.view === 'specs'
           ? 'Search requirements…'
-          : 'Search changes and tasks…';
+          : state.view === 'timeline'
+            ? 'Search the timeline…'
+            : 'Search changes and tasks…';
   search.setAttribute('aria-label', 'Search');
   search.value = state.query;
   search.addEventListener('input', () => {
@@ -725,6 +734,100 @@ function renderFinished(m: BoardModel): HTMLElement {
   return wrap;
 }
 
+// ---------- Timeline view ----------
+
+/** One row: a label, a track with at most one bar, and what the records say. */
+function timelineRow(label: string, depth: number, span: BoardModel['columns'][number]['cards'][number]['span'], scale: TimelineScale | undefined): HTMLElement {
+  const row = el('div', `trow trow-d${Math.min(depth, 2)}`);
+  row.append(el('div', 'trow-label', label));
+
+  const track = el('div', 'ttrack');
+  const bar = span && scale ? toBar(span, scale) : undefined;
+  // R17: the geometry is asserted, not trusted. A width of NaN% is dropped by
+  // CSS, which would turn a wrong answer into a confident-looking one.
+  if (bar && isDrawable(bar)) {
+    const fill = el('div', 'tbar');
+    fill.style.marginLeft = `${bar.offsetPct}%`;
+    fill.style.width = `${bar.widthPct}%`;
+    if (span?.finishFromArchive) fill.classList.add('tbar-archive');
+    if (span?.outcome === 'fail') fill.classList.add('tbar-fail');
+    track.append(fill);
+  }
+  row.append(track);
+
+  const when = el('div', 'trow-when');
+  const started = formatWhen(span?.startedAt);
+  // A day, not a time, when the end came from an archive folder (R16).
+  const ended = formatWhen(span?.endedAt, span?.finishFromArchive === true);
+  const took = formatDuration(span?.durationMs);
+  if (!started && !ended) {
+    // Listed, not hidden: work nobody timed is still work (4.4).
+    when.append(el('span', 'muted', 'Not recorded'));
+  } else {
+    if (started) when.append(el('span', undefined, `Started ${started}`));
+    // A finish that came from an archive folder's name has no recorded start.
+    // Saying so is the point of finishFromArchive (R16): without it the row
+    // shows a date and an empty track, which reads as a measured span of none.
+    else if (span?.finishFromArchive) when.append(el('span', 'muted', 'Start not recorded'));
+    if (ended) when.append(el('span', undefined, span?.finishFromArchive ? `Archived ${ended}` : `Closed ${ended}`));
+    if (took) when.append(el('span', 'tdur', took));
+    else if (started && !ended) when.append(el('span', 'muted', 'Still running'));
+  }
+  row.append(when);
+  return row;
+}
+
+function renderTimeline(m: BoardModel): HTMLElement {
+  const wrap = el('div', 'timeline-view');
+  const v = vocab(m);
+  const query = q();
+  const cards = m.columns.flatMap((c) => c.cards).filter((c) => cardMatches(c, query));
+
+  const head = el('header', 'fin-top');
+  head.append(el('h2', undefined, 'Timeline'), el('span', 'count', String(cards.length)));
+  wrap.append(head);
+
+  if (!m.anyTiming) {
+    // No chart at all, rather than an empty one: an axis with no bars reads as
+    // work that took no time (4.3).
+    wrap.append(
+      el(
+        'div',
+        'empty big',
+        `Nothing has been timed yet. A tick in tasks.md records that a ${v.levels.task.toLowerCase()} is done and never when, so SpecSquad records the time itself: "specsquad record" marks a start and "specsquad complete" marks the end. Work finished before that leaves no trace, and is listed here as not recorded rather than guessed.`,
+      ),
+    );
+    return wrap;
+  }
+
+  // One window for every bar, so rows are comparable with each other.
+  const scale = timelineScale([...cards.map((c) => c.span ?? {}), ...cards.flatMap((c) => c.tasks.map((t) => t.span ?? {}))]);
+  if (!cards.length) {
+    wrap.append(el('div', 'empty big', query ? 'Nothing on the timeline matches this search.' : 'No work to show.'));
+    return wrap;
+  }
+
+  for (const card of cards) {
+    const section = el('section', 'tgroup');
+    section.append(timelineRow(card.id, 0, card.span, scale));
+    if (!card.tasksLoaded) {
+      if (card.total) section.append(el('div', 'empty', 'Loading\u2026'));
+      wrap.append(section);
+      continue;
+    }
+    for (const story of toStories(card.tasks)) {
+      // A story's own span is the extent of its tasks', so it is drawn from them
+      // rather than recorded separately. Every task counts, timed or not: a
+      // story is not finished because the one task that was timed finished.
+      const storySpan = mergeSpans(story.tasks.map((t) => t.span ?? {}));
+      section.append(timelineRow(story.name || 'Ungrouped', 1, storySpan, scale));
+      for (const t of story.tasks) section.append(timelineRow(`${t.number || '\u2013'} ${t.text}`, 2, t.span, scale));
+    }
+    wrap.append(section);
+  }
+  return wrap;
+}
+
 // ---------- Specs view ----------
 
 /** What each delta kind does to a capability, in the words the files use. */
@@ -1048,7 +1151,7 @@ function renderView(): void {
     state.focus = undefined;
     save();
   }
-  const main = state.view === 'tasks' ? renderTasks(current) : state.view === 'finished' ? renderFinished(current) : state.view === 'specs' ? renderSpecs(current) : renderBoard(current);
+  const main = state.view === 'tasks' ? renderTasks(current) : state.view === 'finished' ? renderFinished(current) : state.view === 'specs' ? renderSpecs(current) : state.view === 'timeline' ? renderTimeline(current) : renderBoard(current);
   const legend = renderLegend(current);
   view.replaceChildren(...(legend ? [main, legend] : [main]));
 }
