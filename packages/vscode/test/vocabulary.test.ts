@@ -460,3 +460,24 @@ describe('plural', () => {
     expect(plural('Day')).toBe('Days');
   });
 });
+
+// statusLabel takes a plain string, so a caller could reach an inherited
+// property. The result goes straight into the page, where a function would
+// render as "function Object() { [native code] }".
+describe('statusLabel is prototype-safe', () => {
+  it.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__', 'prototype'])(
+    'returns %o itself rather than something inherited',
+    (key) => {
+      for (const v of VOCABULARIES) {
+        const out = statusLabel(v, key);
+        expect(typeof out, `${v.id}.${key}`).toBe('string');
+        expect(out, `${v.id}.${key}`).toBe(key);
+      }
+    },
+  );
+
+  it('still names every real status', () => {
+    expect(statusLabel(vocabulary('ado'), 'in_progress')).toBe('Active');
+    expect(statusLabel(vocabulary('jira'), 'review')).toBe('In Review');
+  });
+});

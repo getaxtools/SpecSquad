@@ -257,8 +257,15 @@ function renderTiers(m: BoardModel): HTMLElement {
 /** Enough tabs for any ordinary plan, bounded so a big repo cannot fill the bar. */
 const MAX_CHANGE_TABS = 12;
 
-/** Quote a value for a CSS attribute selector; change dirs come from the repo. */
-const cssEscape = (v: string) => v.replace(/["\\]/g, '\\$&');
+/**
+ * The card drawn for each change, so a tab can scroll to it.
+ *
+ * A map rather than a selector built from `card.dir`: a folder name comes from
+ * the repo and can hold a newline, which ends a CSS string and makes
+ * `querySelector` throw. Keeping the element sidesteps the quoting entirely.
+ * Rebuilt on every render, so it never holds a detached node.
+ */
+const cardElements = new Map<string, HTMLElement>();
 
 // ---------- toolbar ----------
 
@@ -297,7 +304,7 @@ function renderToolbar(m: BoardModel): HTMLElement {
         save();
         requestTasks();
         render();
-        document.querySelector(`[data-dir="${cssEscape(card.dir)}"]`)?.scrollIntoView({ block: 'nearest' });
+        cardElements.get(card.dir)?.scrollIntoView({ block: 'nearest' });
       });
       t.setAttribute('aria-expanded', String(open));
       t.title = `${card.id} \u2014 ${card.done}/${card.total} done`;
@@ -498,6 +505,7 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   const isNext = m.next?.changeId === card.id && card.status !== 'archived';
   const box = el('article', `card${isNext ? ' has-next' : ''}`);
   box.dataset.dir = card.dir;
+  cardElements.set(card.dir, box);
   const head = el('button', 'card-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
@@ -786,6 +794,8 @@ const LEGEND_TEXT: Record<Level, string> = {
 function renderView(): void {
   const view = document.getElementById('view');
   if (!view || !current) return;
+  // Cards are rebuilt below, so the old elements are about to be detached.
+  cardElements.clear();
   if (state.focus) {
     const focused = renderFocus(current, state.focus);
     // A story can go: a heading renamed in tasks.md leaves the focus naming

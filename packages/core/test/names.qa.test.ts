@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanName, isInvisibleChar } from '../src/names.js';
+import { parseTasks } from '../src/openspec/tasks.js';
 
 const cp = (...c: number[]) => String.fromCodePoint(...c);
 
@@ -105,5 +106,47 @@ describe('cleanName: legitimate text that contains stripped characters (characte
   it('is idempotent', () => {
     const s = 'a‮b‍c️­d' + cp(0xe0041);
     expect(cleanName(cleanName(s))).toBe(cleanName(s));
+  });
+});
+
+// A tasks.md heading used to be matched by a pattern with three adjacent
+// quantifiers over overlapping sets. A line of many '#' ending in one other
+// character made the engine re-split at every boundary: 450 ms at 20k hashes,
+// 1.8 s at 40k, and the whole MAX_FILE_BYTES budget can be a single line. Any
+// repo that can add a file could wedge the board or the CLI with no error.
+describe('a heading line cannot stall the parser', () => {
+  it.each([20_000, 200_000, 1_000_000])('parses %i closing hashes quickly', (n) => {
+    const src = `# ${'#'.repeat(n)}x\n- [ ] 1.1 A task\n`;
+    const started = Date.now();
+    const tasks = parseTasks('c', src);
+    expect(Date.now() - started, 'parsing took too long').toBeLessThan(1000);
+    expect(tasks).toHaveLength(1);
+  });
+
+  it.each([
+    ['# Title', 'Title'],
+    ['## 1. Setup', '1. Setup'],
+    ['#### Deep ###', 'Deep'],
+    ['# Trailing   ', 'Trailing'],
+    ['#  two spaces', 'two spaces'],
+    ['# a # b ##', 'a # b'],
+    ['# ###', ''],
+    ['# end#', 'end'],
+  ])('%s still gives the section %o', (heading, section) => {
+    const [t] = parseTasks('c', `${heading}\n- [ ] 1.1 A task\n`);
+    expect(t!.section).toBe(section);
+  });
+
+  it.each(['#NoSpace', '#######7hashes', 'not a heading'])('%s is not a heading', (line) => {
+    const [t] = parseTasks('c', `${line}\n- [ ] 1.1 A task\n`);
+    expect(t!.section).toBe('');
+  });
+
+  // A long heading must still be read: capping the capture would silently drop
+  // the section of any change whose heading ran past the cap.
+  it('keeps a heading longer than any sane cap', () => {
+    const long = 'x'.repeat(5000);
+    const [t] = parseTasks('c', `# ${long}\n- [ ] 1.1 A task\n`);
+    expect(t!.section).toBe(long);
   });
 });

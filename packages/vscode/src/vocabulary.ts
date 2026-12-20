@@ -143,7 +143,17 @@ export function levelLabel(v: Vocabulary, level: Level): { chosen: string; openS
   return chosen === own ? { chosen } : { chosen, openSpec: own.toLowerCase() };
 }
 
-/** A change's status in the chosen words, falling back to core's own name. */
+/**
+ * A change's status in the chosen words, falling back to core's own name.
+ *
+ * Guarded like the vocabulary lookup: `status` is typed as a string, so a
+ * caller could pass `constructor` or `toString` and get a function back, which
+ * would render as `function Object() { [native code] }` in the board. No caller
+ * does today — every one passes a value from a closed union — but the signature
+ * invites it, and the result goes straight into the page.
+ */
 export function statusLabel(v: Vocabulary, status: string): string {
-  return v.status[status] ?? OPENSPEC.status[status] ?? status;
+  if (Object.hasOwn(v.status, status)) return v.status[status]!;
+  if (Object.hasOwn(OPENSPEC.status, status)) return OPENSPEC.status[status]!;
+  return status;
 }

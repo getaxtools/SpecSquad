@@ -149,7 +149,9 @@ function startedTaskKeys(project: Project): string[] {
   for (const r of project.decisions.records) {
     if (r.kind === 'run' && r.taskKey) keys.add(r.taskKey);
   }
-  return [...keys];
+  // Capped like every other array on the model: the log is append-only, and
+  // the webview only tests membership for tasks it is already showing.
+  return [...keys].slice(0, MAX_TASKS_SENT);
 }
 
 const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
