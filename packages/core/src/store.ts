@@ -6,10 +6,11 @@ import { loadChange, loadRepo } from './openspec/repo.js';
 import { loadPolicy, POLICY_PATH, type PolicyResult } from './policy/load.js';
 import { DECISIONS_PATH } from './decisions/store.js';
 import { buildProject, type Project, type RecentItem } from './project.js';
-import type { Change, ParseWarning } from './types.js';
+import type { Capability, Change, ParseWarning } from './types.js';
 
 const CHANGES = 'openspec/changes';
 const ARCHIVE = 'openspec/changes/archive';
+const SPECS = 'openspec/specs';
 const MAX_SESSION_EVENTS = 50;
 
 type Entry = { change: Change; warnings: ParseWarning[] };
@@ -28,6 +29,9 @@ export function classifyPath(relPath: string): PathImpact {
   if (p === POLICY_PATH) return { kind: 'policy' };
   if (p === DECISIONS_PATH) return { kind: 'decisions' };
   if (p === 'openspec' || p === CHANGES || p === ARCHIVE) return { kind: 'all' };
+  // Merged specs are re-read whole. They are not per-change, and one edit can
+  // add, rename or remove a capability, so there is no smaller unit to reload.
+  if (p === SPECS || p.startsWith(SPECS + '/')) return { kind: 'all' };
   if (p.startsWith(ARCHIVE + '/')) {
     const folder = p.slice(ARCHIVE.length + 1).split('/')[0]!;
     return folder === '' ? { kind: 'all' } : folder.startsWith('.') ? { kind: 'none' } : { kind: 'change', dir: `${ARCHIVE}/${folder}`, archived: true };
@@ -53,6 +57,8 @@ export class ProjectStore {
   #root: string;
   private entries = new Map<string, Entry>();
   private repoWarnings: ParseWarning[] = [];
+  /** Merged capabilities from the last full load; a specs edit forces one. */
+  private capabilities: Capability[] = [];
   private policyResult?: PolicyResult;
   private decisions?: DecisionsState;
   private doneKeys = new Set<string>();
@@ -97,6 +103,7 @@ export class ProjectStore {
         else (perChange.get(owner.dir) ?? perChange.set(owner.dir, []).get(owner.dir)!).push(w);
       }
       for (const c of repo.changes) this.entries.set(c.dir, { change: c, warnings: perChange.get(c.dir) ?? [] });
+      this.capabilities = repo.capabilities;
       this.policyResult = policyResult;
       this.decisions = decisions;
       return this.rebuild(false);
@@ -162,7 +169,7 @@ export class ProjectStore {
       .sort((a, b) => Number(a.archived) - Number(b.archived) || a.dir.localeCompare(b.dir));
     const warnings = [...this.repoWarnings, ...[...this.entries.values()].flatMap((e) => e.warnings)];
     try {
-      const project = buildProject({ repo: { root: this.root, changes, warnings }, policyResult: this.policyResult!, decisions: this.decisions! });
+      const project = buildProject({ repo: { root: this.root, changes, capabilities: this.capabilities, warnings }, policyResult: this.policyResult!, decisions: this.decisions! });
       this.trackCompletions(project, trackCompletions);
       project.recent = mergeRecent(this.sessionEvents, project.recent);
       this.current = project;

@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Change, OpenSpecRepo, ParseWarning } from '../types.js';
 import { parseDeltas } from './deltas.js';
+import { loadSpecs } from './specs.js';
 import { parseTags } from './tags.js';
 import { parseTasks } from './tasks.js';
 import { extractPaths } from './text.js';
@@ -124,8 +125,17 @@ export async function loadRepo(root: string): Promise<OpenSpecRepo> {
     await fs.access(path.join(absRoot, 'openspec'));
   } catch {
     warnings.push({ file: 'openspec', message: 'no openspec/ folder found' });
-    return { root: absRoot, changes: [], warnings };
+    return { root: absRoot, changes: [], capabilities: [], warnings };
   }
+
+  // The same link-refusing primitives the changes tree is read with (R3):
+  // listDirs filters on isDirectory() and readIfExists on lstat + isFile(), so
+  // no symlink or Windows junction under specs/ is ever followed.
+  const specs = await loadSpecs(absRoot, {
+    listDirs,
+    readIfExists: (file, ws) => readIfExists(file, ws, absRoot),
+  });
+  warnings.push(...specs.warnings);
 
   const active = (await listDirs(changesDir)).filter((d) => d !== 'archive');
   const archived = await listDirs(archiveDir);
@@ -134,5 +144,5 @@ export async function loadRepo(root: string): Promise<OpenSpecRepo> {
     ...archived.map((d) => loadChange(absRoot, path.join(archiveDir, d), true)),
   ]);
   for (const l of loaded) warnings.push(...l.warnings);
-  return { root: absRoot, changes: loaded.map((l) => l.change), warnings };
+  return { root: absRoot, changes: loaded.map((l) => l.change), capabilities: specs.capabilities, warnings };
 }

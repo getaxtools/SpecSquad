@@ -4,7 +4,7 @@ import { assertRealRoot } from './fs/safeWrite.js';
 import { loadRepo } from './openspec/repo.js';
 import { loadPolicy, type PolicyIssue, type PolicyResult } from './policy/load.js';
 import type { Policy } from './policy/schema.js';
-import type { Change, ChangeStatus, OpenSpecRepo, ParseWarning, Task } from './types.js';
+import type { Capability, Change, ChangeStatus, OpenSpecRepo, ParseWarning, Task } from './types.js';
 
 export interface TaskView extends Task {
   routing: Routing;
@@ -30,6 +30,12 @@ export interface Project {
   policySource: 'file' | 'builtin';
   policyIssues: PolicyIssue[];
   changes: ChangeView[];
+  /**
+   * Capabilities under `openspec/specs/`: what the system already requires, as
+   * opposed to what the open changes propose. Empty in a repo whose specs all
+   * still live in open changes, which is an ordinary state.
+   */
+  capabilities: Capability[];
   queue: QueueEntry[];
   recent: RecentItem[];
   /** Overrides whose task no longer exists, or whose tier is gone from the policy. */
@@ -162,6 +168,7 @@ export function buildProject({ repo, policyResult, decisions }: ProjectInputs): 
     policySource: policyResult.source,
     policyIssues: policyResult.issues,
     changes,
+    capabilities: repo.capabilities,
     queue: buildQueue(changes, policy),
     recent: buildRecent(changes, decisions),
     orphans,

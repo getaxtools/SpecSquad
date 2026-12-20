@@ -3,6 +3,7 @@ export { parseTasks } from './openspec/tasks.js';
 export { parseDeltas } from './openspec/deltas.js';
 export { parseTags } from './openspec/tags.js';
 export { isRealArchiveDate, loadRepo, loadChange } from './openspec/repo.js';
+export { isCapabilityName, loadSpecs, parseRequirements, type SpecsReader, type SpecsResult } from './openspec/specs.js';
 export * from './policy/schema.js';
 export * from './policy/load.js';
 export * from './policy/jsonSchema.js';

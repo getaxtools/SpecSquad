@@ -168,7 +168,7 @@ describe('ProjectStore incremental == fresh load', () => {
       const s = new ProjectStore(dir);
       const p = await s.load();
       await w(dir, 'openspec/changes/update-docs/tasks.md', '## 1. D\n- [x] 1.1 Fix typo in getting started\n');
-      expect(await s.applyChanges(['src/a.ts', 'node_modules/x/y.js', 'openspec/specs/auth/spec.md'])).toBe(p);
+      expect(await s.applyChanges(['src/a.ts', 'node_modules/x/y.js', 'docs/notes.md'])).toBe(p);
       expect(await s.applyChanges([])).toBe(p);
     });
   });

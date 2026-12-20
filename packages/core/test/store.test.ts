@@ -26,7 +26,10 @@ describe('classifyPath', () => {
     ['openspec/changes/add-auth/tasks.md', 'change'],
     ['openspec/changes/archive/2026-01-01-x/tasks.md', 'change'],
     ['openspec/changes', 'all'],
-    ['openspec/specs/auth/spec.md', 'none'],
+    // Merged specs are re-read whole: one edit can add, rename or remove a
+    // capability, so there is no smaller unit than the whole tree.
+    ['openspec/specs/auth/spec.md', 'all'],
+    ['openspec/specs', 'all'],
     ['src/index.ts', 'none'],
   ])('%s -> %s', (p, kind) => expect(classifyPath(p).kind).toBe(kind));
 });
