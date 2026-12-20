@@ -49,3 +49,35 @@ export function toStories(tasks: readonly TaskModel[]): StoryModel[] {
   for (const s of out) s.status = s.done === 0 ? 'ready' : s.done === s.total ? 'done' : 'in_progress';
   return out;
 }
+
+/**
+ * A focused story's tasks, split into the three columns a board shows.
+ *
+ * Three, not four. A task in OpenSpec is a checkbox, so "done" is the file's
+ * own answer. "Started" can be derived, because a run record carries a task
+ * key, and a task dispatched but not yet ticked is a real state. Review cannot:
+ * the review record carries a change id and no task key, so a review column
+ * would move every task of a change at once and name a state the data does not
+ * hold.
+ *
+ * `started` is the set of task keys with a run record. Empty is the ordinary
+ * case: a repo that has never dispatched a task through SpecSquad has no
+ * `.specsquad/decisions.jsonl` at all.
+ */
+export interface StoryColumns {
+  todo: TaskModel[];
+  prog: TaskModel[];
+  done: TaskModel[];
+}
+
+export function toColumns(tasks: readonly TaskModel[], started: ReadonlySet<string> = new Set()): StoryColumns {
+  const cols: StoryColumns = { todo: [], prog: [], done: [] };
+  for (const t of tasks) {
+    // Done wins over started: a ticked task is finished whatever was recorded
+    // before it, and a task must land in exactly one column.
+    if (t.done) cols.done.push(t);
+    else if (started.has(t.key)) cols.prog.push(t);
+    else cols.todo.push(t);
+  }
+  return cols;
+}

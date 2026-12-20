@@ -16,7 +16,7 @@ import {
   type Level,
 } from '../src/vocabulary.js';
 import { noOpenSpecModel, toBoardModel, type TaskModel } from '../src/model.js';
-import { toStories } from '../src/stories.js';
+import { toColumns, toStories } from '../src/stories.js';
 import { loadProject } from '@specsquad/core';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -246,5 +246,72 @@ describe('the webview only imports browser-safe code', () => {
     const line = src.split('\n').find((l) => l.includes("from '../src/model.js'"));
     expect(line, 'board.ts imports model.js').toBeTruthy();
     expect(line, 'a value import of model.js drags core into the browser bundle').toMatch(/^import type /);
+  });
+});
+
+describe('toColumns', () => {
+  const t1 = task('A', false, '1');
+  const t2 = task('A', false, '2');
+  const t3 = task('A', true, '3');
+
+  it('puts a ticked task in done and an untouched one in to do', () => {
+    const c = toColumns([t1, t3]);
+    expect(c.todo).toEqual([t1]);
+    expect(c.done).toEqual([t3]);
+    expect(c.prog).toEqual([]);
+  });
+
+  // A run record is the only per-task sign that work began: tasks.md records
+  // that a task is done, never that it started.
+  it('a dispatched, unticked task is started', () => {
+    const c = toColumns([t1, t2], new Set([t2.key]));
+    expect(c.todo).toEqual([t1]);
+    expect(c.prog).toEqual([t2]);
+  });
+
+  it('a ticked task stays done even with a run record', () => {
+    const c = toColumns([t3], new Set([t3.key]));
+    expect(c.done).toEqual([t3]);
+    expect(c.prog).toEqual([]);
+  });
+
+  // The honest default: most repos have dispatched nothing, so the middle
+  // column is empty and must say why rather than look broken.
+  it('is all to-do and done when nothing was ever dispatched', () => {
+    const c = toColumns([t1, t2, t3]);
+    expect(c.prog).toEqual([]);
+    expect(c.todo).toHaveLength(2);
+    expect(c.done).toHaveLength(1);
+  });
+
+  it('puts every task in exactly one column', () => {
+    const tasks = [t1, t2, t3, task('A', true, '4')];
+    const c = toColumns(tasks, new Set([t2.key]));
+    expect([...c.todo, ...c.prog, ...c.done]).toHaveLength(tasks.length);
+    expect(new Set([...c.todo, ...c.prog, ...c.done]).size).toBe(tasks.length);
+  });
+
+  it('keeps file order inside a column', () => {
+    const c = toColumns([t1, t3, t2]);
+    expect(c.todo).toEqual([t1, t2]);
+  });
+
+  it('is empty for no tasks', () => {
+    expect(toColumns([])).toEqual({ todo: [], prog: [], done: [] });
+  });
+
+  it('names a column in every vocabulary', () => {
+    for (const v of VOCABULARIES) {
+      for (const k of ['todo', 'prog', 'done'] as const) {
+        expect(v.columns[k], `${v.id}.${k}`).toBeTruthy();
+      }
+    }
+  });
+});
+
+describe('startedKeys on the model', () => {
+  it('is empty for a repo that has dispatched nothing', async () => {
+    const m = toBoardModel(await loadProject(FIXTURE));
+    expect(m.startedKeys).toEqual([]);
   });
 });

@@ -179,3 +179,29 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .level { font-size: .64em; font-weight: 700; letter-spacing: .07em; padding: 1px 5px; border-radius: 3px; flex: none; color: var(--muted); background: var(--vscode-badge-background); }
 .level-epic { color: var(--vscode-charts-purple, #b180d7); }
 .level-story { color: var(--vscode-charts-blue, #4a9eff); }
+
+/* One story opened on its own: a trail back, and its tasks in columns. */
+.story-row { display: flex; align-items: center; gap: 8px; }
+.story-row .story-head { flex: 1; min-width: 0; }
+.focus-btn { font-size: .72em; padding: 2px 9px; border-radius: 4px; border: 1px solid var(--vscode-panel-border); background: none; color: var(--muted); cursor: pointer; flex: none; }
+.focus-btn:hover { color: var(--vscode-textLink-foreground); border-color: var(--vscode-textLink-foreground); }
+.trail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .85em; margin-bottom: 10px; }
+.trail-sep { color: var(--muted); }
+.trail-here { color: var(--muted); }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: underline; }
+.focus-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.focus-title { margin: 0; font-size: 1.1em; }
+.kanban { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.kcol { border: 1px solid var(--vscode-panel-border); border-radius: 6px; display: flex; flex-direction: column; min-height: 120px; }
+.kcol-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--vscode-panel-border); }
+.kcol-name { font-size: .76em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.kcol-todo .kcol-name { color: var(--muted); }
+.kcol-prog .kcol-name { color: var(--vscode-charts-orange, #d18616); }
+.kcol-done .kcol-name { color: var(--vscode-testing-iconPassed, #3fb950); }
+.kcol-body { padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+.kcol-empty { margin: 0; padding: 10px 4px; font-size: .8em; color: var(--muted); font-style: italic; text-align: center; }
+.tcard { border: 1px solid var(--vscode-panel-border); border-radius: 5px; padding: 8px 9px; background: var(--vscode-editorWidget-background, transparent); }
+.tcard-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+.tcard-text { font-size: .9em; line-height: 1.4; }
+.tcard-foot { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 7px; font-size: .78em; }
+@media (max-width: 760px) { .kanban { grid-template-columns: 1fr; } }

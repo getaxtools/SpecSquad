@@ -24,13 +24,13 @@
 - [ ] 3.4 Remember the open tab across a reload, without writing to `openspec/`
 
 ## 4. The focused story
-- [ ] 4.1 Open a story on its own, showing only its tasks
-- [ ] 4.2 Add the trail back to the change and to the whole plan
-- [ ] 4.3 Lay its tasks out in three columns: not started, started, done
-- [ ] 4.4 Read "started" from a run record, the only per-task sign work began
-- [ ] 4.5 Say what would fill an empty column, rather than leaving it blank
-- [ ] 4.6 Name the columns from the chosen vocabulary
-- [ ] 4.7 Remember the focused story across a reload, as the open tab is
+- [x] 4.1 Open a story on its own, showing only its tasks
+- [x] 4.2 Add the trail back to the change and to the whole plan
+- [x] 4.3 Lay its tasks out in three columns: not started, started, done
+- [x] 4.4 Read "started" from a run record, the only per-task sign work began
+- [x] 4.5 Say what would fill an empty column, rather than leaving it blank
+- [x] 4.6 Name the columns from the chosen vocabulary
+- [x] 4.7 Remember the focused story across a reload, as the open tab is
 
 ## 5. Prove it
 - [ ] 5.1 Test that a fully-ticked section reads Done while its change is still
@@ -40,7 +40,7 @@
 - [ ] 5.4 Test that a change with no sections still renders
 - [ ] 5.5 Test each vocabulary names every level, and an unknown value falls
       back to OpenSpec's words
-- [ ] 5.6 Test that every task of a focused story lands in exactly one column
-- [ ] 5.7 Test that a dispatched, unticked task reads as started
+- [x] 5.6 Test that every task of a focused story lands in exactly one column
+- [x] 5.7 Test that a dispatched, unticked task reads as started
 - [ ] 5.8 Test that the whole change renders when a focused story is gone from
       `tasks.md`, so a rename does not strand the view

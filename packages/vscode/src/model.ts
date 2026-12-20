@@ -79,6 +79,12 @@ export interface Summary {
   byTier: Record<string, number>;
 }
 
+/**
+ * Task keys with a run record and no tick: work that was dispatched and has not
+ * come back. The only per-task evidence OpenSpec and the decisions log hold
+ * that something began — `tasks.md` records that a task is done, never that it
+ * started.
+ */
 export interface BoardModel {
   /** 'no-openspec': the workspace has no openspec/ folder, so there is nothing to show yet. */
   state: 'ok' | 'no-openspec';
@@ -106,6 +112,8 @@ export interface BoardModel {
    * so an unknown value falls back there too rather than arriving half-built.
    */
   vocabulary: VocabularyName;
+  /** Keys of tasks with a run record. Empty in a repo that has dispatched none. */
+  startedKeys: string[];
   updatedAt: string;
 }
 
@@ -134,6 +142,18 @@ const MAX_ROOT_SHOWN = 120;
 /** Tasks the Tasks view loads at once, to keep messages and the page small on very large repos. */
 export const MAX_TASKS_SENT = 5000;
 
+/**
+ * Tasks a run record names. Bounded: the log is append-only and a long-running
+ * repo accumulates records, but the set is keyed so repeats cost nothing.
+ */
+function startedTaskKeys(project: Project): string[] {
+  const keys = new Set<string>();
+  for (const r of project.decisions.records) {
+    if (r.kind === 'run' && r.taskKey) keys.add(r.taskKey);
+  }
+  return [...keys];
+}
+
 const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
 
 function emptyModel(state: BoardModel['state'], projectName: string, error?: Error): BoardModel {
@@ -147,6 +167,7 @@ function emptyModel(state: BoardModel['state'], projectName: string, error?: Err
     policySource: 'builtin',
     warnings: [],
     vocabulary: 'openspec',
+    startedKeys: [],
     updatedAt: new Date().toISOString(),
     ...(error ? { error: error.message } : {}),
   };
@@ -239,6 +260,7 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
     state: 'ok',
     project: baseName(project.root),
     vocabulary: vocabulary(opts.vocabulary).id,
+    startedKeys: startedTaskKeys(project),
     columns,
     tiers: Object.keys(project.policy.tiers),
     tierInfo: Object.entries(project.policy.tiers).map(([name, t]) => ({ name, model: t.model, effort: t.effort, ...(t.description ? { description: t.description } : {}) })),

@@ -2,7 +2,7 @@
 // Dashboard webview. Builds the page with DOM APIs and textContent only:
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
-import { toStories, type StoryModel } from '../src/stories.js';
+import { toColumns, toStories, type StoryModel } from '../src/stories.js';
 import { levelLabel, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
 
@@ -10,6 +10,8 @@ declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState
 const vscode = acquireVsCodeApi();
 
 type View = 'board' | 'tasks';
+/** The story a user has opened on its own: its change folder and section name. */
+interface Focus { dir: string; story: string }
 interface State {
   expanded: string[];
   view: View;
@@ -18,6 +20,8 @@ interface State {
   finished: boolean;
   /** Stories the user collapsed by hand; a finished story starts collapsed anyway. */
   collapsedStories: string[];
+  /** The story opened on its own, if any. Kept so a reload lands back on it. */
+  focus?: Focus;
 }
 const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
 const state: State = {
@@ -31,6 +35,15 @@ const state: State = {
     : [],
 };
 const collapsedStories = new Set(state.collapsedStories);
+/** A focus from stored state is only trusted after its shape is checked. */
+const savedFocus = saved.focus;
+if (
+  savedFocus &&
+  typeof savedFocus.dir === 'string' && savedFocus.dir.length > 0 && savedFocus.dir.length <= 300 &&
+  typeof savedFocus.story === 'string' && savedFocus.story.length <= 300
+) {
+  state.focus = { dir: savedFocus.dir, story: savedFocus.story };
+}
 /** The words this board speaks; unknown values fall back to OpenSpec's own. */
 const vocab = (m: BoardModel) => vocabulary(m.vocabulary);
 const expanded = new Set(state.expanded);
@@ -414,7 +427,17 @@ function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLEle
     save();
     renderView();
   });
-  wrap.append(head);
+  const focusBtn = el('button', 'focus-btn', 'Focus');
+  focusBtn.type = 'button';
+  focusBtn.title = `Open this ${levelLabel(vocab(m), 'story').chosen.toLowerCase()} on its own`;
+  focusBtn.addEventListener('click', () => {
+    state.focus = { dir: card.dir, story: story.name };
+    save();
+    renderView();
+  });
+  const row = el('div', 'story-row');
+  row.append(head, focusBtn);
+  wrap.append(row);
   if (open) {
     fill();
     wrap.append(list);
@@ -571,9 +594,101 @@ function renderWelcome(): HTMLElement {
 
 // ---------- render ----------
 
+/**
+ * One story on its own: a trail back, and its tasks in three columns.
+ *
+ * Returns undefined when the story is no longer there — a heading renamed in
+ * tasks.md leaves a stored focus naming nothing, and the caller falls back to
+ * the board rather than showing an empty pane.
+ */
+function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
+  const card = m.columns.flatMap((c) => c.cards).find((c) => c.dir === focus.dir);
+  if (!card || !card.tasksLoaded) return undefined;
+  const story = toStories(card.tasks).find((x) => x.name === focus.story);
+  if (!story) return undefined;
+
+  const wrap = el('div', 'focus');
+  const trail = el('nav', 'trail');
+  trail.setAttribute('aria-label', 'Breadcrumb');
+  const back = el('button', 'link-btn', 'All work');
+  back.type = 'button';
+  back.addEventListener('click', () => {
+    state.focus = undefined;
+    save();
+    renderView();
+  });
+  const toCard = el('button', 'link-btn', card.id);
+  toCard.type = 'button';
+  toCard.addEventListener('click', () => {
+    state.focus = undefined;
+    expanded.add(card.dir);
+    save();
+    requestTasks();
+    renderView();
+  });
+  trail.append(back, el('span', 'trail-sep', '\u203a'), toCard, el('span', 'trail-sep', '\u203a'), el('span', 'trail-here', story.name));
+  wrap.append(trail);
+
+  const head = el('div', 'focus-head');
+  head.append(levelChip(m, 'story'), el('h2', 'focus-title', story.name));
+  head.append(el('span', `story-status s-${story.status}`, statusLabel(vocab(m), story.status)));
+  wrap.append(head);
+  wrap.append(el('div', 'muted', `${story.done} of ${story.total} done \u00b7 in ${card.id}`));
+  wrap.append(progress(story.done, story.total));
+
+  const started = new Set(m.startedKeys);
+  const cols = toColumns(story.tasks, started);
+  const v = vocab(m);
+  const board = el('div', 'kanban');
+  for (const key of ['todo', 'prog', 'done'] as const) {
+    const items = cols[key];
+    const col = el('section', `kcol kcol-${key}`);
+    const ch = el('div', 'kcol-head');
+    ch.append(el('span', 'kcol-name', v.columns[key]), el('span', 'count', String(items.length)));
+    col.append(ch);
+    const body = el('div', 'kcol-body');
+    if (!items.length) {
+      // An empty column says what would fill it: "started" is invisible in a
+      // repo that has dispatched nothing, which is most of them.
+      body.append(el('p', 'kcol-empty', key === 'prog'
+        ? 'Nothing dispatched. A task appears here once it has a run record and no tick yet.'
+        : 'Nothing here.'));
+    }
+    for (const t of items) {
+      const tc = el('article', `tcard${t.ref === m.next?.ref ? ' has-next' : ''}`);
+      const top = el('div', 'tcard-top');
+      top.append(levelChip(m, 'task'));
+      top.append(taskNumber(card, t));
+      if (t.ref === m.next?.ref) top.append(el('span', 'badge next-badge', 'next up'));
+      tc.append(top, el('div', 'tcard-text', t.text));
+      const foot = el('div', 'tcard-foot');
+      const badge = sourceBadge(t);
+      if (badge) foot.append(badge);
+      foot.append(el('span', 'muted', `${t.tier} \u00b7 ${t.model}`));
+      tc.append(foot);
+      body.append(tc);
+    }
+    col.append(body);
+    board.append(col);
+  }
+  wrap.append(board);
+  return wrap;
+}
+
 function renderView(): void {
   const view = document.getElementById('view');
   if (!view || !current) return;
+  if (state.focus) {
+    const focused = renderFocus(current, state.focus);
+    // A story can go: a heading renamed in tasks.md leaves the focus naming
+    // nothing. Fall back to the board rather than showing an empty pane.
+    if (focused) {
+      view.replaceChildren(focused);
+      return;
+    }
+    state.focus = undefined;
+    save();
+  }
   view.replaceChildren(state.view === 'tasks' ? renderTasks(current) : renderBoard(current));
 }
 
