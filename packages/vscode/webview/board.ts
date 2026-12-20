@@ -3,7 +3,7 @@
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
 import { toStories, type StoryModel } from '../src/stories.js';
-import { statusLabel, vocabulary } from '../src/vocabulary.js';
+import { levelLabel, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -67,7 +67,8 @@ function tierClass(tier: string, tiers: string[]): string {
   return `tier tier-${i < 0 ? 'x' : Math.min(i, 5)}`;
 }
 
-const STATUS_LABEL: Record<string, string> = { proposed: 'Proposed', ready: 'Ready', in_progress: 'In progress', review: 'Review', done: 'Done', archived: 'Archived' };
+/* Column and status names come from the chosen vocabulary; the model carries
+   its name, and an unknown one has already fallen back to OpenSpec's own. */
 const STATUS_ORDER = ['in_progress', 'review', 'ready', 'proposed', 'done', 'archived'];
 
 function pct(done: number, total: number): number {
@@ -363,6 +364,20 @@ function renderTaskItem(card: CardModel, t: TaskModel, tiers: string[], nextRef?
 }
 
 /**
+ * The chip naming a level: the chosen word, and OpenSpec's beside it.
+ *
+ * Both are shown so the chosen words teach the format rather than hide it: a
+ * board saying only "Epic" would leave a reader unable to find the thing on
+ * disk. On OpenSpec itself there is nothing to add, so only one word appears.
+ */
+function levelChip(m: BoardModel, level: Level): HTMLElement {
+  const { chosen, openSpec } = levelLabel(vocab(m), level);
+  const chip = el('span', `level level-${level}`, chosen.toUpperCase());
+  if (openSpec) chip.title = `${chosen} \u2014 OpenSpec calls this a ${openSpec}`;
+  return chip;
+}
+
+/**
  * One story: a section of tasks.md, with a status of its own.
  *
  * A fully ticked story starts collapsed. That is the point of the grouping: a
@@ -389,7 +404,7 @@ function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLEle
   const head = el('button', 'story-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
-  head.append(el('span', 'caret', open ? '\u25be' : '\u25b8'), el('span', 'story-title', story.name));
+  head.append(el('span', 'caret', open ? '\u25be' : '\u25b8'), levelChip(m, 'story'), el('span', 'story-title', story.name));
   head.append(el('span', 'count', `${story.done}/${story.total}`));
   head.append(el('span', `story-status s-${story.status}`, statusLabel(vocab(m), story.status)));
   head.addEventListener('click', () => {
@@ -414,7 +429,7 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   const head = el('button', 'card-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
-  head.append(el('span', 'caret', open ? '▾' : '▸'), el('span', 'card-title', card.id));
+  head.append(el('span', 'caret', open ? '▾' : '▸'), levelChip(m, 'epic'), el('span', 'card-title', card.id));
   if (card.total) head.append(el('span', 'count', `${card.done}/${card.total}`));
   head.addEventListener('click', () => {
     if (open) expanded.delete(card.dir);
@@ -453,9 +468,10 @@ function renderBoard(m: BoardModel): HTMLElement {
   for (const col of columns) {
     const cards = col.cards.filter((c) => cardMatches(c, query));
     const section = el('section', `column col-${col.status}`);
-    section.setAttribute('aria-label', col.label);
+    const colLabel = statusLabel(vocab(m), col.status);
+    section.setAttribute('aria-label', colLabel);
     const h = el('h2');
-    h.append(el('span', 'dot'), el('span', undefined, col.label), el('span', 'count', String(cards.length + (filtering ? 0 : col.hidden))));
+    h.append(el('span', 'dot'), el('span', undefined, colLabel), el('span', 'count', String(cards.length + (filtering ? 0 : col.hidden))));
     section.append(h);
     for (const card of cards) section.append(renderCard(card, m));
     if (col.hidden && !filtering) section.append(el('div', 'empty', `+${col.hidden} older not shown`));
@@ -502,7 +518,7 @@ function renderTasks(m: BoardModel): HTMLElement {
     shown += tasks.length;
     const group = el('section', 'group');
     const head = el('div', 'group-head');
-    head.append(el('span', 'group-title', card.id), el('span', `status status-${card.status}`, STATUS_LABEL[card.status] ?? card.status), el('span', 'count', `${card.done}/${card.total} done`));
+    head.append(el('span', 'group-title', card.id), el('span', `status status-${card.status}`, statusLabel(vocab(m), card.status)), el('span', 'count', `${card.done}/${card.total} done`));
     head.append(fileLinks(card));
     group.append(head);
     const table = el('table', 'tasks-table');

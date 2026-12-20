@@ -173,3 +173,9 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
   .overview { grid-template-columns: 1fr; }
   .c-model { display: none; }
 }
+
+/* The chip naming a level in the chosen vocabulary. Hovering it gives
+   OpenSpec's own word, so the board teaches the format rather than hiding it. */
+.level { font-size: .64em; font-weight: 700; letter-spacing: .07em; padding: 1px 5px; border-radius: 3px; flex: none; color: var(--muted); background: var(--vscode-badge-background); }
+.level-epic { color: var(--vscode-charts-purple, #b180d7); }
+.level-story { color: var(--vscode-charts-blue, #4a9eff); }

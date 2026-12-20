@@ -3,7 +3,7 @@
       to OpenSpec's own words
 - [x] 1.2 Ask once, the first time the board is opened, and keep the answer in
       the setting rather than asking again
-- [ ] 1.3 Name every level from the chosen vocabulary, and keep OpenSpec's own
+- [x] 1.3 Name every level from the chosen vocabulary, and keep OpenSpec's own
       word beside it
 - [x] 1.4 Fall back to OpenSpec's words when the setting holds anything else
 - [x] 1.5 Relabel without a reload when the setting changes
