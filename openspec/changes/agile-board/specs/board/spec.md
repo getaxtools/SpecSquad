@@ -1,13 +1,30 @@
 ## ADDED Requirements
-### Requirement: Every level carries a name people already know
-The board SHALL label a change Epic, a tasks.md section Story and a task Task,
-and SHALL keep the OpenSpec term visible beside it.
+### Requirement: The user chooses the vocabulary
+The board SHALL name each level in a vocabulary the user picks — Azure DevOps,
+Jira or OpenSpec's own — and SHALL ask once rather than assume.
 
-#### Scenario: someone who has used Azure DevOps or Jira opens the board
-- WHEN a change is shown
-- THEN it reads as an Epic, its sections read as Stories and its tasks read as
-  Tasks, with the OpenSpec word shown alongside each, so the board and the
-  files on disk can be recognised as the same thing
+#### Scenario: a user who has never set it
+- WHEN the board is opened for the first time
+- THEN the user is asked which of the three they know, and the answer is kept
+  as a setting rather than asked again
+
+#### Scenario: changing it later
+- WHEN the setting changes
+- THEN every label on the board follows, without a reload and without touching
+  anything on disk outside the setting itself
+
+#### Scenario: a vocabulary this version does not know
+- WHEN the setting holds a value that is not one of the three
+- THEN the board falls back to OpenSpec's own words rather than showing blanks
+
+### Requirement: OpenSpec's own words stay visible
+Whatever vocabulary is chosen, the board SHALL keep OpenSpec's term beside it.
+
+#### Scenario: a level is labelled
+- WHEN a change, a section or a task is shown under a chosen vocabulary
+- THEN OpenSpec's own word is shown with it, so the board and the files on disk
+  can be recognised as the same thing, and so the chosen words teach the format
+  rather than hiding it
 
 #### Scenario: a capability is an area, not a level
 - WHEN a change touches a capability
@@ -33,6 +50,49 @@ inside an unfinished epic is not drawn as struck-out rows under In progress.
 - WHEN a story's status is derived
 - THEN the change's status, the queue and every count elsewhere are unaffected,
   because the derivation is for display and writes nothing
+
+### Requirement: A story can be opened on its own
+The board SHALL let a story be opened as a view of its own, showing only that
+story's tasks, with a way back to the change and to the whole plan.
+
+#### Scenario: focusing on one story
+- WHEN a story is opened from a change
+- THEN only its tasks are shown, so a long change does not have to be read to
+  work on one part of it
+
+#### Scenario: finding the way back
+- WHEN a story is open on its own
+- THEN the change and the whole plan are both one click away, and the trail
+  says which change the story belongs to
+
+### Requirement: A focused story shows its tasks as a board
+A story's own view SHALL arrange its tasks in columns by state, named in the
+chosen vocabulary.
+
+#### Scenario: the columns
+- WHEN a story is open on its own
+- THEN its tasks appear in three columns: not started, started, and done, named
+  in whichever vocabulary is in force
+
+#### Scenario: what counts as started
+- WHEN a task has been dispatched but its checkbox is not ticked
+- THEN it shows as started, because a run record is the only per-task evidence
+  that work began
+
+#### Scenario: why there is no review column
+- WHEN a change is awaiting review
+- THEN no per-task review column is shown, because the review record is kept
+  per change and not per task, and a column that moved every task at once would
+  name a state the data does not hold
+
+#### Scenario: an empty column says why
+- WHEN no task is in a column
+- THEN the column says what would put one there, rather than appearing broken
+
+#### Scenario: every task is in exactly one column
+- WHEN a story is shown as a board
+- THEN each of its tasks appears once, and the columns together account for all
+  of them
 
 ### Requirement: Many changes are tabs, with a home tab over all of them
 The board SHALL show each change as its own tab, and SHALL open on a home tab
