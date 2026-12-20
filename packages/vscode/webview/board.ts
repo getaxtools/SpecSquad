@@ -581,7 +581,27 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
     requestTasks();
     renderView();
   });
-  box.append(head);
+
+  // Focus the whole change, not one of its sections: an empty story name.
+  // Only where there is something to show — a change with no tasks would
+  // focus to three empty columns.
+  if (card.total) {
+    const epicFocus = el('button', 'focus-btn', 'Focus');
+    epicFocus.type = 'button';
+    epicFocus.title = `Click to focus — opens ${card.id} on its own, with every task in columns`;
+    epicFocus.addEventListener('click', () => {
+      state.focus = { dir: card.dir, story: '' };
+      expanded.add(card.dir);
+      save();
+      requestTasks();
+      renderView();
+    });
+    const row = el('div', 'card-head-row');
+    row.append(head, epicFocus);
+    box.append(row);
+  } else {
+    box.append(head);
+  }
   if (card.total) box.append(progress(card.done, card.total));
 
   const meta = el('div', 'meta');
@@ -1042,6 +1062,7 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
   if (resolved.kind === 'loading') return el('div', 'empty', 'Loading tasks\u2026');
   if (resolved.kind === 'gone' || !card) return undefined;
   const story = resolved.story;
+  const whole = resolved.whole === true;
 
   const wrap = el('div', 'focus');
   const trail = el('nav', 'trail');
@@ -1062,14 +1083,17 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
     requestTasks();
     renderView();
   });
-  trail.append(back, el('span', 'trail-sep', '\u203a'), toCard, el('span', 'trail-sep', '\u203a'), el('span', 'trail-here', story.name));
+  // A whole change is its own last crumb; a section sits under its change.
+  if (whole) trail.append(back, el('span', 'trail-sep', '\u203a'), el('span', 'trail-here', card.id));
+  else trail.append(back, el('span', 'trail-sep', '\u203a'), toCard, el('span', 'trail-sep', '\u203a'), el('span', 'trail-here', story.name));
   wrap.append(trail);
 
   const head = el('div', 'focus-head');
-  head.append(levelChip(m, 'story'), el('h2', 'focus-title', story.name));
+  head.append(levelChip(m, whole ? 'epic' : 'story'), el('h2', 'focus-title', whole ? card.id : story.name));
   head.append(el('span', `story-status s-${story.status}`, statusLabel(vocab(m), story.status)));
   wrap.append(head);
-  wrap.append(el('div', 'muted', `${story.done} of ${story.total} done \u00b7 in ${card.id}`));
+  const epicWord = levelLabel(vocab(m), 'epic').chosen.toLowerCase();
+  wrap.append(el('div', 'muted', whole ? `${story.done} of ${story.total} done \u00b7 every task in this ${epicWord}` : `${story.done} of ${story.total} done \u00b7 in ${card.id}`));
   wrap.append(progress(story.done, story.total));
 
   const started = new Set(m.startedKeys);

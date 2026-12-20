@@ -57,16 +57,21 @@ details.banner { display: block; }
 .banner.info { background: var(--vscode-inputValidation-infoBackground); border: 1px solid var(--vscode-inputValidation-infoBorder); }
 
 /* overview */
-.overview { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: var(--gap); margin-top: 14px; }
+/* `start`, not the implicit `stretch`: Next up has a fixed amount to say, and
+   stretching it to the height of the stats beside it left a panel mostly
+   empty. */
+.overview { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: var(--gap); margin-top: 14px; align-items: start; }
 .overview-main { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--gap); }
-.stat, .next, .tiers { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+/* Narrower cells: four stats fit on one line instead of wrapping one onto a
+   row of its own, which is what left the gap beside "Finished". */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: var(--gap); }
+.stat, .next, .tiers { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
 .stat-label { font-size: .85em; color: var(--muted); }
-.stat-value { font-size: 1.8em; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.stat-value { font-size: 1.5em; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .stat-sub { font-size: .85em; color: var(--muted); }
 .stat .bar { margin-top: 8px; }
 
-.next { display: flex; flex-direction: column; gap: 8px; border-left: 3px solid var(--vscode-focusBorder); }
+.next { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--vscode-focusBorder); }
 .next-head { display: flex; align-items: center; gap: 10px; }
 .ref, .num { font-family: var(--mono); }
 .next .ref { color: var(--muted); }
@@ -75,12 +80,14 @@ details.banner { display: block; }
 .why { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; font-size: .9em; }
 .why dt { color: var(--muted); }
 .why dd { margin: 0; }
-.next-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.next-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 
 .section-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .section-head .muted { font-size: .85em; }
-.tier-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.tier-item { font: inherit; color: inherit; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); cursor: pointer; }
+/* Four tiers on one line where there is room. They were wide enough to wrap
+   onto a second row in a panel that is mostly empty beside them. */
+.tier-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tier-item { font: inherit; font-size: .92em; color: inherit; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); cursor: pointer; }
 .tier-item:hover { border-color: var(--vscode-focusBorder); }
 .tier-item.active { border-color: var(--vscode-focusBorder); box-shadow: 0 0 0 1px var(--vscode-focusBorder) inset; }
 .tier-model, .tier-count { font-size: .85em; color: var(--muted); }
@@ -110,8 +117,14 @@ details.banner { display: block; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 8px; }
 .card.has-next { border-color: var(--vscode-focusBorder); }
-.card-head { all: unset; display: flex; align-items: baseline; gap: 6px; width: 100%; cursor: pointer; font-weight: 600; word-break: break-word; }
+.card-head { all: unset; display: flex; align-items: baseline; gap: 6px; flex: 1 1 auto; min-width: 0; cursor: pointer; font-weight: 600; word-break: break-word; }
 .card-head .count { margin-left: auto; font-weight: normal; }
+
+/* The change heading and its Focus button on one line, inside the card. The
+   head takes the room that is left rather than 100% of it, which would push
+   the button past the card's own edge. */
+.card-head-row { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; flex-wrap: wrap; }
+.card-head-row .focus-btn { align-self: center; }
 .caret { color: var(--muted); width: 1em; flex: none; }
 .bar { height: 4px; background: var(--vscode-editorWidget-border, var(--border)); border-radius: 2px; margin: 8px 0 6px; position: relative; overflow: hidden; }
 .bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--vscode-progressBar-background); border-radius: 2px; }
@@ -127,7 +140,7 @@ details.banner { display: block; }
 /* A story: one section of tasks.md, with a status of its own. A finished one
    starts collapsed, so a long change reads as the work that is left. */
 .story { margin-top: 10px; }
-.story-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.story-head { display: flex; align-items: center; gap: 8px; padding: 4px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .story-head:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 .story-title { font-size: .85em; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .story-status { font-size: .72em; font-weight: 600; padding: 1px 7px; border-radius: 10px; white-space: nowrap; border: 1px solid transparent; }
@@ -194,11 +207,16 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .level-story { color: var(--vscode-charts-blue, #4a9eff); }
 
 /* One story opened on its own: a trail back, and its tasks in columns. */
-.story-row { display: flex; align-items: center; gap: 8px; }
-.story-row .story-head { flex: none; }
+/* Three controls on one line, inside the card. `min-width: 0` on the row and
+   on every shrinkable child: a flex item defaults to `min-width: auto`, which
+   refuses to shrink below its content and pushed Focus outside the card. */
+.story-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; flex-wrap: wrap; }
+.story-row .story-head { flex: 0 1 auto; min-width: 0; }
 
-/* The heading itself focuses the story, so it reads and behaves as a link. */
-.story-title-btn { flex: 1; min-width: 0; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* The heading itself focuses the story, so it reads and behaves as a link. It
+   takes the rest of the line, and wraps to its own line in a narrow column
+   rather than squeezing Focus out of the card. */
+.story-title-btn { flex: 1 1 8em; min-width: 0; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .story-title-btn:hover .story-title { color: var(--vscode-textLink-foreground); text-decoration: underline; }
 .story-title-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 /* A button, not another pill. The status beside it is a .72em chip with a 10px
@@ -216,7 +234,8 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
   background: var(--vscode-button-secondaryBackground);
   color: var(--vscode-button-secondaryForeground);
   cursor: pointer;
-  flex: none;
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 .focus-btn::before { content: '\2317'; font-size: 1.05em; line-height: 1; }
 .focus-btn:hover { background: var(--vscode-button-secondaryHoverBackground); }

@@ -46,8 +46,19 @@ export function toStories(tasks: readonly TaskModel[]): StoryModel[] {
     current.total++;
     if (t.done) current.done++;
   }
-  for (const s of out) s.status = s.done === 0 ? 'ready' : s.done === s.total ? 'done' : 'in_progress';
+  for (const s of out) s.status = storyStatus(s.done, s.total);
   return out;
+}
+
+/**
+ * How far along a group of tasks is, from its own ticks.
+ *
+ * One rule, used for a section and for a whole change focused as one, so the
+ * two can never disagree about what "done" means. An empty group reads ready,
+ * not done: a change with no tasks has not finished anything.
+ */
+function storyStatus(done: number, total: number): StoryModel['status'] {
+  return done === 0 ? 'ready' : done === total ? 'done' : 'in_progress';
 }
 
 /**
@@ -94,14 +105,32 @@ export function toColumns(tasks: readonly TaskModel[], started: ReadonlySet<stri
 export type FocusState =
   | { kind: 'loading' }
   | { kind: 'gone' }
-  | { kind: 'ok'; story: StoryModel };
+  /** `whole` marks a focus on an entire change rather than one of its sections. */
+  | { kind: 'ok'; story: StoryModel; whole?: boolean };
 
+/**
+ * Resolve a stored focus.
+ *
+ * An empty `storyName` means the whole change: every task in it, in one set of
+ * columns. A section heading can never be empty — `toStories` only names a
+ * story from a heading it read — so the empty string is free to mean this, and
+ * a change with no headings at all still focuses as a whole.
+ */
 export function resolveFocus(
-  card: { tasks: readonly TaskModel[]; tasksLoaded: boolean } | undefined,
+  card: { id?: string; tasks: readonly TaskModel[]; tasksLoaded: boolean } | undefined,
   storyName: string,
 ): FocusState {
   if (!card) return { kind: 'gone' };
   if (!card.tasksLoaded) return { kind: 'loading' };
+  if (storyName === '') {
+    const tasks = card.tasks;
+    const done = tasks.filter((t) => t.done).length;
+    return {
+      kind: 'ok',
+      whole: true,
+      story: { name: '', tasks: [...tasks], done, total: tasks.length, status: storyStatus(done, tasks.length) },
+    };
+  }
   const story = toStories(card.tasks).find((s) => s.name === storyName);
   return story ? { kind: 'ok', story } : { kind: 'gone' };
 }

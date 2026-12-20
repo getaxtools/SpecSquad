@@ -11,30 +11,54 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolveFocus } from '../src/stories.js';
 
 const board = readFileSync(fileURLToPath(new URL('../webview/board.ts', import.meta.url)), 'utf8');
 const css = readFileSync(fileURLToPath(new URL('../media/board.css', import.meta.url)), 'utf8');
+
+/**
+ * One rule's body, found by a selector at the start of a line.
+ *
+ * Anchored, because a plain `indexOf('.focus-btn {')` also matches
+ * `.card-head-row .focus-btn {` and would assert against the wrong rule.
+ */
+function ruleFor(selector: string): string {
+  // Line-anchored: a plain indexOf('.focus-btn {') also matches
+  // '.card-head-row .focus-btn {' and would read the wrong rule.
+  for (const line of css.split('\n')) {
+    const at = line.indexOf('{');
+    if (at === -1) continue;
+    if (line.slice(0, at).trim() !== selector) continue;
+    const close = line.indexOf('}', at);
+    if (close !== -1) return line.slice(at + 1, close);
+  }
+  // A rule spread over several lines: take from the selector to its first '}'.
+  const start = new RegExp('(^|\\n)\\s*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{').exec(css);
+  if (!start) return '';
+  const from = start.index + start[0].length;
+  const to = css.indexOf('}', from);
+  return to === -1 ? '' : css.slice(from, to);
+}
 const storyFn = board.slice(board.indexOf('function renderStory'), board.indexOf('function renderCard'));
 
 describe('the Focus control reads as a button, not a pill', () => {
   it('has a filled button surface rather than the pill border it had', () => {
-    const rule = css.slice(css.indexOf('.focus-btn {'), css.indexOf('.focus-btn::before'));
+    const rule = ruleFor('.focus-btn');
     expect(rule).toMatch(/background:\s*var\(--vscode-button-secondaryBackground\)/);
     expect(rule).toMatch(/color:\s*var\(--vscode-button-secondaryForeground\)/);
     expect(rule).not.toMatch(/background:\s*none/);
   });
 
   it('does not share the status pill’s 10px radius', () => {
-    const focus = css.slice(css.indexOf('.focus-btn {'), css.indexOf('.focus-btn::before'));
-    const pill = css.slice(css.indexOf('.story-status {'), css.indexOf('.story-status.s-done'));
-    expect(pill).toMatch(/border-radius:\s*10px/);
-    expect(focus).not.toMatch(/border-radius:\s*10px/);
+    expect(ruleFor('.story-status')).toMatch(/border-radius:\s*10px/);
+    expect(ruleFor('.focus-btn')).not.toMatch(/border-radius:\s*10px/);
   });
 
   it('is visibly larger than the pill beside it', () => {
-    const focus = css.slice(css.indexOf('.focus-btn {'), css.indexOf('.focus-btn::before'));
-    const size = /font-size:\s*\.(\d+)em/.exec(focus);
-    const pillSize = /font-size:\s*\.(\d+)em/.exec(css.slice(css.indexOf('.story-status {'), css.indexOf('.story-status.s-done')));
+    const size = /font-size:\s*\.(\d+)em/.exec(ruleFor('.focus-btn'));
+    const pillSize = /font-size:\s*\.(\d+)em/.exec(ruleFor('.story-status'));
+    expect(size, 'focus-btn font-size').not.toBeNull();
+    expect(pillSize, 'story-status font-size').not.toBeNull();
     expect(Number(size![1])).toBeGreaterThan(Number(pillSize![1]));
   });
 
@@ -133,5 +157,106 @@ describe('the walkthrough opens the first time SpecSquad runs', () => {
     expect(declared).toBeDefined();
     expect(ids.length).toBeGreaterThan(0);
     expect(ids.some((id) => declared!.endsWith(`#${id}`))).toBe(true);
+  });
+});
+
+describe('nothing is pushed outside the card it belongs to', () => {
+  // The Focus button rendered past the card's right border: `.story-head` kept
+  // `width: 100%` after it stopped being the whole row, so the row's other
+  // children had nowhere to go.
+  const rule = ruleFor;
+
+  it('neither heading button claims the full width any more', () => {
+    expect(rule('.story-head')).not.toMatch(/width:\s*100%/);
+    expect(rule('.card-head')).not.toMatch(/width:\s*100%/);
+  });
+
+  it('each row is the full width instead, and may wrap', () => {
+    for (const sel of ['.story-row', '.card-head-row']) {
+      expect(rule(sel)).toMatch(/width:\s*100%/);
+      expect(rule(sel)).toMatch(/flex-wrap:\s*wrap/);
+    }
+  });
+
+  it('every shrinkable item can shrink below its content', () => {
+    // A flex item defaults to `min-width: auto`, which refuses to shrink and
+    // is what pushed the button out.
+    for (const sel of ['.story-row', '.card-head-row', '.story-row .story-head', '.card-head', '.story-title-btn']) {
+      expect(rule(sel), sel).toMatch(/min-width:\s*0/);
+    }
+  });
+
+  it('the Focus button keeps its size rather than being squeezed', () => {
+    expect(ruleFor('.focus-btn')).toMatch(/flex:\s*0 0 auto/);
+  });
+});
+
+describe('a whole change can be focused, not only a section', () => {
+  const cardFn = board.slice(board.indexOf('function renderCard'), board.indexOf('function renderColumn'));
+
+  it('gives the change its own Focus button', () => {
+    expect(cardFn).toMatch(/el\('button', 'focus-btn', 'Focus'\)/);
+    expect(cardFn).toMatch(/Click to focus/);
+  });
+
+  it('asks for the whole change with an empty section name', () => {
+    expect(cardFn).toMatch(/state\.focus = \{ dir: card\.dir, story: '' \}/);
+  });
+
+  it('offers it only where there are tasks to show', () => {
+    // Focusing a change with no tasks would open three empty columns.
+    expect(cardFn).toMatch(/if \(card\.total\) \{/);
+  });
+});
+
+describe('resolveFocus understands a whole change', () => {
+  const task = (section: string, done: boolean, n: string) =>
+    ({ key: `k${n}`, number: n, text: `t${n}`, section, done, tier: 'light' }) as never;
+
+  it('returns every task of the change, not one section', () => {
+    const card = { tasksLoaded: true, tasks: [task('1. A', true, '1.1'), task('1. A', false, '1.2'), task('2. B', false, '2.1')] };
+    const r = resolveFocus(card, '');
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.whole).toBe(true);
+    expect(r.story.total).toBe(3);
+    expect(r.story.done).toBe(1);
+    expect(r.story.status).toBe('in_progress');
+  });
+
+  it('reads done when every task is ticked, and ready when none is', () => {
+    const all = { tasksLoaded: true, tasks: [task('1. A', true, '1.1'), task('1. A', true, '1.2')] };
+    const none = { tasksLoaded: true, tasks: [task('1. A', false, '1.1')] };
+    expect((resolveFocus(all, '') as { story: { status: string } }).story.status).toBe('done');
+    expect((resolveFocus(none, '') as { story: { status: string } }).story.status).toBe('ready');
+  });
+
+  it('reads ready, not done, for a change with no tasks at all', () => {
+    const r = resolveFocus({ tasksLoaded: true, tasks: [] }, '');
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.story.status).toBe('ready');
+    expect(r.story.total).toBe(0);
+  });
+
+  it('still waits rather than giving up while the tasks are loading', () => {
+    expect(resolveFocus({ tasksLoaded: false, tasks: [] }, '').kind).toBe('loading');
+    expect(resolveFocus(undefined, '').kind).toBe('gone');
+  });
+
+  it('keeps a named section working, and still reports a missing one gone', () => {
+    const card = { tasksLoaded: true, tasks: [task('1. A', true, '1.1')] };
+    const named = resolveFocus(card, '1. A');
+    expect(named.kind).toBe('ok');
+    if (named.kind === 'ok') expect(named.whole).toBeUndefined();
+    expect(resolveFocus(card, 'no such section').kind).toBe('gone');
+  });
+
+  it('does not copy the card’s task array by reference', () => {
+    const tasks = [task('1. A', true, '1.1')];
+    const r = resolveFocus({ tasksLoaded: true, tasks }, '');
+    if (r.kind !== 'ok') throw new Error('expected ok');
+    expect(r.story.tasks).not.toBe(tasks);
+    expect(r.story.tasks).toEqual(tasks);
   });
 });
