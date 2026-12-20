@@ -6,6 +6,7 @@
  * is testable here.
  */
 import { describe, expect, it } from 'vitest';
+import { parseMessage } from '../src/messages.js';
 import {
   VOCABULARIES,
   VOCABULARY_NAMES,
@@ -479,5 +480,52 @@ describe('statusLabel is prototype-safe', () => {
   it('still names every real status', () => {
     expect(statusLabel(vocabulary('ado'), 'in_progress')).toBe('Active');
     expect(statusLabel(vocabulary('jira'), 'review')).toBe('In Review');
+  });
+});
+
+describe('switching the vocabulary from the board (setVocabulary)', () => {
+  // The webview is untrusted: whatever it sends ends up in the user's global
+  // settings, so only a vocabulary SpecSquad ships may get through.
+  it('accepts each vocabulary SpecSquad ships', () => {
+    for (const v of VOCABULARIES) {
+      expect(parseMessage({ type: 'setVocabulary', id: v.id })).toEqual({ type: 'setVocabulary', id: v.id });
+    }
+  });
+
+  it('refuses an id that is not one of them', () => {
+    for (const id of ['', 'OpenSpec', 'ADO', 'azure-devops', 'nonsense', 'openspec ', ' jira']) {
+      expect(parseMessage({ type: 'setVocabulary', id })).toBeUndefined();
+    }
+  });
+
+  it('refuses a prototype key, so nothing walks up the prototype chain', () => {
+    for (const id of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      expect(parseMessage({ type: 'setVocabulary', id })).toBeUndefined();
+    }
+  });
+
+  it('refuses an id that is not a string', () => {
+    for (const id of [undefined, null, 5, true, ['ado'], { id: 'ado' }]) {
+      expect(parseMessage({ type: 'setVocabulary', id })).toBeUndefined();
+    }
+  });
+
+  it('returns the id it checked, not a second read of the message', () => {
+    // A getter that changes its answer must not let an unchecked value through.
+    let reads = 0;
+    const msg = {
+      type: 'setVocabulary',
+      get id() {
+        reads++;
+        return reads === 1 ? 'ado' : 'evil';
+      },
+    };
+    expect(parseMessage(msg)).toEqual({ type: 'setVocabulary', id: 'ado' });
+  });
+
+  it('every shipped id is a plain lowercase name', () => {
+    // What reaches `settings.json`; keeps a future vocabulary from carrying
+    // punctuation into a config value.
+    for (const v of VOCABULARIES) expect(v.id).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
   });
 });

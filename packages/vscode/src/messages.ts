@@ -4,6 +4,7 @@
  */
 import { findTask, isCapabilityName, taskRef, type Project } from '@specsquad/core';
 import type { BoardModel, FileKind } from './model.js';
+import { VOCABULARY_NAMES } from './vocabulary.js';
 
 export type WebviewMessage =
   | { type: 'ready' }
@@ -18,6 +19,12 @@ export type WebviewMessage =
   | { type: 'copy'; ref: string }
   | { type: 'expand'; dirs: string[]; all?: boolean; finished?: boolean }
   | { type: 'override'; key: string; tier: string | null }
+  /**
+   * Change which words the board uses. The id is checked against the
+   * vocabularies SpecSquad ships, so the webview can never name an arbitrary
+   * value for the host to write into the user's settings.
+   */
+  | { type: 'setVocabulary'; id: string }
   | { type: 'action'; id: DashboardAction };
 
 export const MAX_EXPANDED = 500;
@@ -74,6 +81,10 @@ export function parseMessage(raw: unknown): WebviewMessage | undefined {
     case 'action': {
       const id = m.id; // read once: what is checked is what is returned
       return (DASHBOARD_ACTIONS as readonly unknown[]).includes(id) ? { type: 'action', id: id as DashboardAction } : undefined;
+    }
+    case 'setVocabulary': {
+      const id = m.id; // read once: what is checked is what is returned
+      return (VOCABULARY_NAMES as readonly unknown[]).includes(id) ? { type: 'setVocabulary', id: id as string } : undefined;
     }
     case 'override':
       if (!isStr(m.key, 250)) return undefined;

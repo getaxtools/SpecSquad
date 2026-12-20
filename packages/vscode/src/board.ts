@@ -104,6 +104,15 @@ export class BoardPanel {
           vscode.window.setStatusBarMessage(`Copied ${msg.ref}`, 2000);
         }
         return;
+      case 'setVocabulary':
+        // The id was checked against the shipped vocabularies in parseMessage,
+        // so what reaches the setting is one of three known values.
+        try {
+          await vscode.workspace.getConfiguration('specsquad').update('vocabulary', msg.id, vscode.ConfigurationTarget.Global);
+        } catch {
+          this.update(); // put the webview's picker back to what is really set
+        }
+        return;
       case 'override':
         return this.onOverride(msg);
       case 'open':

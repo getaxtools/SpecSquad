@@ -57,15 +57,19 @@ Close each run with `specsquad complete <runId> pass|fail` when it finishes. A `
 ## Words you already use
 
 OpenSpec has its own names for things, and a board full of them is a lot to
-learn before you can read it. Set `specsquad.vocabulary` to `ado` or `jira` and
-the board uses the names you know — epic, story, task, area path — with
+learn before you can read it. The **Words** picker in the board's header — or
+`specsquad.vocabulary` — switches between OpenSpec's own names, Azure DevOps and
+Jira, so the board uses the names you know (epic, story, task, area path) with
 OpenSpec's own word beside each, so you can still find the thing on disk.
-SpecSquad asks once, the first time you open a board.
+SpecSquad also asks once, the first time you open a board; it asks only that
+once, so the picker is how you change your mind later.
 
 A change's tasks are grouped by the headings in its `tasks.md`. Each group
 shows how far along it is, and one whose tasks are all ticked reads Done and
 starts collapsed. **Focus** opens a group on its own, with its tasks in three
-columns: not started, started, and done.
+columns: not started, started, and done — expand a card on the Board to reach
+the Focus button on each of its groups. A group needs a heading to be focused:
+tasks written before any `##` heading are listed, but have no group to open.
 
 ## Plans in another folder
 

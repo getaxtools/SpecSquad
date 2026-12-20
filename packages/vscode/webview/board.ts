@@ -5,7 +5,7 @@ import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
 import { countFinished, toFinished, type FinishedCard } from '../src/finished.js';
 import { formatDuration, formatWhen, isDrawable, mergeSpans, timelineScale, toBar, type TimelineScale } from '../src/timeline.js';
 import { resolveFocus, toColumns, toStories, type StoryModel } from '../src/stories.js';
-import { levelLabel, plural, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
+import { levelLabel, plural, statusLabel, VOCABULARIES, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -161,6 +161,7 @@ function renderHeader(m: BoardModel): HTMLElement {
   if (m.state === 'ok') {
     const actions = el('div', 'actions');
     actions.append(
+      vocabPicker(m),
       button('Routing rules', 'btn secondary', () => action('routingRules'), 'Edit the tiers and rules in .specsquad/routing.yaml'),
       button('Set up agents', 'btn secondary', () => action('setUpAgents'), 'Open one agent file per tier for you to review and save'),
       button('Usage & cost', 'btn secondary', () => action('usage'), 'Tokens and cost per tier and task'),
@@ -1083,6 +1084,29 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
     board.append(col);
   }
   wrap.append(board);
+  return wrap;
+}
+
+/**
+ * Pick the words the board uses, without opening Settings.
+ *
+ * The setting stays the single source of truth: this writes to it, the host
+ * reads it back, and the board re-renders from the model. So the picker always
+ * shows what is really set, including a change made in Settings directly.
+ */
+function vocabPicker(m: BoardModel): HTMLElement {
+  const wrap = el('label', 'vocab-pick');
+  wrap.title = 'Which words the board uses for a change, a section and a task';
+  wrap.append(el('span', 'vocab-pick-label', 'Words'));
+  const sel = el('select', 'vocab-select') as HTMLSelectElement;
+  for (const v of VOCABULARIES) {
+    const opt = el('option', undefined, v.label) as HTMLOptionElement;
+    opt.value = v.id;
+    if (v.id === m.vocabulary) opt.selected = true;
+    sel.append(opt);
+  }
+  sel.addEventListener('change', () => post({ type: 'setVocabulary', id: sel.value }));
+  wrap.append(sel);
   return wrap;
 }
 

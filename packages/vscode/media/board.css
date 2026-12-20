@@ -20,7 +20,21 @@ h1, h2 { margin: 0; }
 .project { color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Plan folder outside the workspace: the full path, so the folder name alone cannot stand for the wrong repo. */
 .external { color: var(--muted); font-family: var(--mono); font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; unicode-bidi: plaintext; }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* Vocabulary picker: the words the board uses, changeable from the board. */
+.vocab-pick { display: inline-flex; align-items: center; gap: 6px; }
+.vocab-pick-label { color: var(--vscode-descriptionForeground); font-size: 0.92em; }
+.vocab-select {
+  font: inherit;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  cursor: pointer;
+}
+.vocab-select:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 
 /* buttons */
 .btn { font: inherit; border: 1px solid transparent; border-radius: 4px; padding: 4px 12px; cursor: pointer; line-height: 1.5; }
