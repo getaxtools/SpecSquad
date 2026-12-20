@@ -2,7 +2,7 @@ export * from './types.js';
 export { parseTasks } from './openspec/tasks.js';
 export { parseDeltas } from './openspec/deltas.js';
 export { parseTags } from './openspec/tags.js';
-export { loadRepo, loadChange } from './openspec/repo.js';
+export { isRealArchiveDate, loadRepo, loadChange } from './openspec/repo.js';
 export * from './policy/schema.js';
 export * from './policy/load.js';
 export * from './policy/jsonSchema.js';

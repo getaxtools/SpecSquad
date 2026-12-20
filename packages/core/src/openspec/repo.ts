@@ -38,6 +38,33 @@ function rel(root: string, p: string): string {
 
 const ARCHIVE_NAME = /^(\d{4}-\d{2}-\d{2})-(.+)$/;
 
+/** Earliest date an archive folder is believed: OpenSpec did not exist before it. */
+const EARLIEST_ARCHIVE = '2000-01-01';
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Is `YYYY-MM-DD` a real calendar date, and a plausible one? The shape alone
+ * accepts `2026-02-30`, which `new Date` rolls forward to March 1.
+ */
+export function isRealArchiveDate(value: string, today = new Date()): boolean {
+  const m = ISO_DATE.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  // UTC throughout: the folder name carries no zone, and a local-time build
+  // would shift the day either side of midnight depending on the reader.
+  const when = new Date(Date.UTC(y, mo - 1, d));
+  if (Number.isNaN(when.getTime())) return false;
+  // The round-trip is what catches 2026-02-30: Date rolls it to 2026-03-01,
+  // whose month and day no longer match what was asked for.
+  if (when.getUTCFullYear() !== y || when.getUTCMonth() !== mo - 1 || when.getUTCDate() !== d) return false;
+  if (value < EARLIEST_ARCHIVE) return false;
+  // One day of slack, so a repo archived in a timezone ahead of this reader's
+  // is not called a forgery.
+  const limit = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return value <= limit;
+}
+
 export async function loadChange(root: string, dir: string, archived: boolean): Promise<{ change: Change; warnings: ParseWarning[] }> {
   const warnings: ParseWarning[] = [];
   const folder = path.basename(dir);
@@ -45,9 +72,15 @@ export async function loadChange(root: string, dir: string, archived: boolean): 
   let archivedAt: string | undefined;
   if (archived) {
     const m = ARCHIVE_NAME.exec(folder);
-    if (m) {
+    if (m && isRealArchiveDate(m[1]!)) {
       archivedAt = m[1];
       id = m[2]!;
+    } else if (m) {
+      // The shape matched but the date is not real or not plausible. Treating
+      // it as undated is the honest answer: the whole folder name stays the id,
+      // so nothing is lost, and the finished view groups it with the rest of
+      // the work whose finish date nobody recorded.
+      warnings.push({ file: rel(root, dir), message: `archive folder names ${m[1]}, which is not a real date; treating it as undated` });
     }
   }
 
