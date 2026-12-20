@@ -13,8 +13,8 @@
 
 ## 2. Story status
 - [x] 2.1 Derive a status per section from its own ticks
-- [ ] 2.2 Show a finished section as Done with its count, not as struck rows
-- [ ] 2.3 Leave `deriveStatus`, the queue and every existing count untouched
+- [x] 2.2 Show a finished section as Done with its count, not as struck rows
+- [x] 2.3 Leave `deriveStatus`, the queue and every existing count untouched
 
 ## 3. Tabs and the home tab
 - [ ] 3.1 Give each change a tab

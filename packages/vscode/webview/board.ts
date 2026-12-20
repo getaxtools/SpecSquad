@@ -2,6 +2,8 @@
 // Dashboard webview. Builds the page with DOM APIs and textContent only:
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
+import { toStories, type StoryModel } from '../src/stories.js';
+import { statusLabel, vocabulary } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -14,6 +16,8 @@ interface State {
   query: string;
   tier: string;
   finished: boolean;
+  /** Stories the user collapsed by hand; a finished story starts collapsed anyway. */
+  collapsedStories: string[];
 }
 const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
 const state: State = {
@@ -22,11 +26,17 @@ const state: State = {
   query: typeof saved.query === 'string' ? saved.query : '',
   tier: typeof saved.tier === 'string' ? saved.tier : '',
   finished: saved.finished === true,
+  collapsedStories: Array.isArray(saved.collapsedStories)
+    ? saved.collapsedStories.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 600).slice(0, 2000)
+    : [],
 };
+const collapsedStories = new Set(state.collapsedStories);
+/** The words this board speaks; unknown values fall back to OpenSpec's own. */
+const vocab = (m: BoardModel) => vocabulary(m.vocabulary);
 const expanded = new Set(state.expanded);
 let current: BoardModel | undefined;
 
-const save = () => vscode.setState({ ...state, expanded: [...expanded] } satisfies State);
+const save = () => vscode.setState({ ...state, expanded: [...expanded], collapsedStories: [...collapsedStories] } satisfies State);
 const post = (msg: unknown) => vscode.postMessage(msg);
 const action = (id: DashboardAction) => post({ type: 'action', id });
 
@@ -352,6 +362,51 @@ function renderTaskItem(card: CardModel, t: TaskModel, tiers: string[], nextRef?
   return li;
 }
 
+/**
+ * One story: a section of tasks.md, with a status of its own.
+ *
+ * A fully ticked story starts collapsed. That is the point of the grouping: a
+ * change of twenty tasks is mostly finished work, and drawing it as struck-out
+ * rows under a column saying In progress told the reader the opposite of what
+ * had happened. Collapsing is remembered per story, like a card.
+ *
+ * A story with no heading has no name to show, so its tasks are listed plainly
+ * rather than under an empty bar.
+ */
+function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLElement {
+  const wrap = el('div', 'story');
+  const list = el('ul', 'tasks');
+  const fill = () => {
+    for (const t of story.tasks) list.append(renderTaskItem(card, t, m.tiers, m.next?.ref));
+  };
+  if (!story.name) {
+    fill();
+    wrap.append(list);
+    return wrap;
+  }
+  const id = `${card.dir}\u0000${story.name}`;
+  const open = collapsedStories.has(id) ? false : story.status !== 'done';
+  const head = el('button', 'story-head');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', String(open));
+  head.append(el('span', 'caret', open ? '\u25be' : '\u25b8'), el('span', 'story-title', story.name));
+  head.append(el('span', 'count', `${story.done}/${story.total}`));
+  head.append(el('span', `story-status s-${story.status}`, statusLabel(vocab(m), story.status)));
+  head.addEventListener('click', () => {
+    const nowOpen = head.getAttribute('aria-expanded') === 'true';
+    if (nowOpen) collapsedStories.add(id);
+    else collapsedStories.delete(id);
+    save();
+    renderView();
+  });
+  wrap.append(head);
+  if (open) {
+    fill();
+    wrap.append(list);
+  }
+  return wrap;
+}
+
 function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   const open = expanded.has(card.dir);
   const isNext = m.next?.changeId === card.id && card.status !== 'archived';
@@ -380,16 +435,8 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
 
   if (open) {
     box.append(fileLinks(card));
-    let section = '';
-    let list: HTMLElement | undefined;
-    for (const t of card.tasks) {
-      if (!list || t.section !== section) {
-        section = t.section;
-        if (section) box.append(el('div', 'section', section));
-        list = el('ul', 'tasks');
-        box.append(list);
-      }
-      list.append(renderTaskItem(card, t, m.tiers, m.next?.ref));
+    for (const story of toStories(card.tasks)) {
+      box.append(renderStory(card, story, m));
     }
     if (!card.tasksLoaded && card.total) box.append(el('div', 'empty', 'Loading tasks…'));
     else if (!card.total) box.append(el('div', 'empty', 'No tasks yet. Add them to tasks.md.'));

@@ -15,9 +15,11 @@ import {
   vocabulary,
   type Level,
 } from '../src/vocabulary.js';
-import { noOpenSpecModel, toBoardModel, toStories, type TaskModel } from '../src/model.js';
+import { noOpenSpecModel, toBoardModel, type TaskModel } from '../src/model.js';
+import { toStories } from '../src/stories.js';
 import { loadProject } from '@specsquad/core';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 
 const FIXTURE = fileURLToPath(new URL('../../core/test/fixtures/basic', import.meta.url));
 
@@ -221,5 +223,28 @@ describe('the model carries the vocabulary', () => {
 
   it('is set even on a board with no openspec folder', () => {
     expect(noOpenSpecModel('demo').vocabulary).toBe('openspec');
+  });
+});
+
+// The webview bundles for the browser, so anything it imports at runtime must
+// not reach core, which is Node-only. toStories lives apart from model.ts for
+// exactly this reason; a stray import here breaks the bundle, not the tests.
+describe('the webview only imports browser-safe code', () => {
+  it('stories.ts pulls in nothing from core', async () => {
+    const src = await readFile(new URL('../src/stories.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/@specsquad\/core/);
+    expect(src).not.toMatch(/from 'node:/);
+  });
+
+  it('vocabulary.ts pulls in nothing at all', async () => {
+    const src = await readFile(new URL('../src/vocabulary.ts', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/^import /m);
+  });
+
+  it('the webview imports model.ts for types only', async () => {
+    const src = await readFile(new URL('../webview/board.ts', import.meta.url), 'utf8');
+    const line = src.split('\n').find((l) => l.includes("from '../src/model.js'"));
+    expect(line, 'board.ts imports model.js').toBeTruthy();
+    expect(line, 'a value import of model.js drags core into the browser bundle').toMatch(/^import type /);
   });
 });
