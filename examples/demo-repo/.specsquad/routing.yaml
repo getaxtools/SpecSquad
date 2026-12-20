@@ -1,0 +1,35 @@
+version: 1
+default: standard
+
+tiers:
+  light:
+    model: haiku
+    effort: low
+    description: Docs, copy and small mechanical edits.
+  standard:
+    model: sonnet
+    effort: medium
+    description: Ordinary feature work.
+  heavy:
+    model: opus
+    effort: high
+    description: Anything touching auth, money or a migration.
+  critical:
+    model: opus
+    effort: xhigh
+    description: Cryptography and anything that verifies a token.
+
+rules:
+  - tier: critical
+    when:
+      text_any: ["assertion", "certificate", "nonce", "token"]
+  - tier: heavy
+    when:
+      text_any: ["migration", "password", "invoice", "refund", "tax"]
+  - tier: light
+    when:
+      text_any: ["README", "copy", "button", "message", "highlight"]
+
+review:
+  after_tiers: [heavy, critical]
+  reviewer: heavy
