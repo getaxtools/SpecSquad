@@ -45,6 +45,21 @@ export interface ChangeSpan {
   finishFromArchive?: boolean;
 }
 
+/**
+ * Compare two timestamps by the instant they name, never as strings.
+ *
+ * `appendDecision` writes `toISOString()`, which always ends in `Z`, so string
+ * order and time order agree for anything SpecSquad wrote. The log is a
+ * committed file, though, and a hand-edited `2026-03-01T10:00:00+05:00` sorts
+ * *after* `2026-03-01T06:00:00Z` as a string while naming an earlier instant.
+ */
+function earlier(a: string, b: string): boolean {
+  const ms = msOf(a);
+  const other = msOf(b);
+  if (ms === undefined || other === undefined) return false;
+  return ms < other;
+}
+
 /** Is this an ISO timestamp this code will do arithmetic on? */
 function msOf(ts: string): number | undefined {
   // Bounded: a record's `ts` is capped at 40 characters by the schema, but a
@@ -77,7 +92,7 @@ export function taskSpans(records: readonly DecisionRecord[]): Map<string, TaskS
     // first started, and a later run must not move the beginning forwards.
     if (!byRun.has(r.runId)) byRun.set(r.runId, { taskKey: r.taskKey, ts: r.ts, ms });
     const existing = spans.get(r.taskKey);
-    if (!existing || r.ts < existing.startedAt) spans.set(r.taskKey, { ...(existing ?? {}), taskKey: r.taskKey, startedAt: r.ts });
+    if (!existing || earlier(r.ts, existing.startedAt)) spans.set(r.taskKey, { ...(existing ?? {}), taskKey: r.taskKey, startedAt: r.ts });
   }
 
   for (const r of records) {
@@ -100,26 +115,33 @@ export function taskSpans(records: readonly DecisionRecord[]): Map<string, TaskS
 /**
  * One change's span, from its tasks' spans: earliest start to latest end.
  *
- * `endedAt` is set only when every started task has finished. A change with one
- * task still running has not ended, and reporting the latest completion as its
- * end would say it finished while work is in flight.
+ * `endedAt` is set only when **every task** has a recorded completion — not just
+ * every task that was started. A change with one task still running has not
+ * ended, and neither has one whose remaining tasks were never run: reporting the
+ * latest completion as the end would say it finished while work is outstanding.
+ * The story rows in the Timeline close on the same rule (`mergeSpans`), so a
+ * change and the stories under it never disagree about being finished.
  */
 export function changeSpan(changeId: string, taskKeys: readonly string[], spans: ReadonlyMap<string, TaskSpan>): ChangeSpan {
   const out: ChangeSpan = { changeId, started: 0, completed: 0 };
   let earliest: string | undefined;
   let latest: string | undefined;
-  for (const key of taskKeys) {
+  // Distinct keys: a task's key is unique within its change by construction, but
+  // a repeated key must not make the change look as though it holds more work
+  // than it does, which would keep a finished change open forever.
+  const keys = new Set(taskKeys);
+  for (const key of keys) {
     const s = spans.get(key);
     if (!s) continue;
     out.started++;
-    if (!earliest || s.startedAt < earliest) earliest = s.startedAt;
+    if (!earliest || earlier(s.startedAt, earliest)) earliest = s.startedAt;
     if (s.endedAt) {
       out.completed++;
-      if (!latest || s.endedAt > latest) latest = s.endedAt;
+      if (!latest || earlier(latest, s.endedAt)) latest = s.endedAt;
     }
   }
   if (earliest) out.startedAt = earliest;
-  if (latest && out.completed === out.started && out.started > 0) {
+  if (latest && out.completed === out.started && out.started === keys.size && out.started > 0) {
     out.endedAt = latest;
     const a = msOf(earliest!);
     const b = msOf(latest);
@@ -148,8 +170,11 @@ export function changeSpanWithArchive(
   // the start of the day would place the finish before work that day.
   span.endedAt = `${archivedAt}T23:59:59.999Z`;
   span.finishFromArchive = true;
-  // No duration: without a recorded start there is nothing to measure from, and
-  // measuring from the archive date to itself would read as zero time taken.
+  // Defensive, not operative: `changeSpan` only sets `durationMs` in the branch
+  // that also sets `endedAt`, and this function already returned if `endedAt`
+  // was set, so there is provably nothing to delete today. It stays so that a
+  // future edit to `changeSpan` cannot quietly pair an archive date with a
+  // measured duration — mixing a day with an instant is the invention R16 forbids.
   delete span.durationMs;
   return span;
 }

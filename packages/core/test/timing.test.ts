@@ -266,3 +266,127 @@ describe('recording a completion writes only under .specsquad/ (5.4)', () => {
     expect(JSON.parse(log.split('\n')[1]!)).toMatchObject({ kind: 'completed', runId: 'aaaaaaaa', outcome: 'pass' });
   });
 });
+
+describe('a timestamp is compared by the instant it names, not as a string', () => {
+  // `appendDecision` writes `toISOString()`, which always ends in `Z`. But the
+  // log is a committed file anyone who can open a PR may hand-edit, and
+  // '2026-03-01T10:00:00+05:00' sorts AFTER '2026-03-01T06:00:00Z' as a string
+  // while naming an instant an hour EARLIER.
+
+  it('takes the earlier instant as a task\u2019s start, though it sorts later as text', () => {
+    const spans = taskSpans([
+      run('aaaaaaaa', 'k1', '2026-03-01T06:00:00Z'),
+      run('bbbbbbbb', 'k1', '2026-03-01T10:00:00+05:00'), // 05:00Z — earlier
+    ]);
+    expect(spans.get('k1')!.startedAt).toBe('2026-03-01T10:00:00+05:00');
+  });
+
+  it('keeps a positive duration across an offset start', () => {
+    const spans = taskSpans([
+      run('aaaaaaaa', 'k1', '2026-03-01T10:00:00+05:00'), // 05:00Z
+      done('aaaaaaaa', '2026-03-01T06:00:00Z'),
+    ]);
+    expect(spans.get('k1')!.durationMs).toBe(60 * 60 * 1000);
+  });
+
+  it('takes a change\u2019s earliest start and latest end by instant', () => {
+    const spans = taskSpans([
+      run('aaaaaaaa', 'k1', '2026-03-01T06:00:00Z'),
+      done('aaaaaaaa', '2026-03-01T07:00:00Z'),
+      run('bbbbbbbb', 'k2', '2026-03-01T10:00:00+05:00'), // 05:00Z — earlier
+      done('bbbbbbbb', '2026-03-01T14:00:00+05:00'), // 09:00Z — later
+    ]);
+    const span = changeSpan('c', ['k1', 'k2'], spans);
+    expect(span).toMatchObject({ startedAt: '2026-03-01T10:00:00+05:00', endedAt: '2026-03-01T14:00:00+05:00' });
+    expect(span.durationMs).toBe(4 * 60 * 60 * 1000);
+  });
+
+  it('still refuses a completion stamped before its start, offsets and all', () => {
+    const spans = taskSpans([
+      run('aaaaaaaa', 'k1', '2026-03-01T06:00:00Z'),
+      done('aaaaaaaa', '2026-03-01T10:00:00+05:00'), // 05:00Z — before the start
+    ]);
+    expect(spans.get('k1')!.endedAt).toBeUndefined();
+    expect(spans.get('k1')!.durationMs).toBeUndefined();
+  });
+
+  it('ignores a timestamp that is not a time at all', () => {
+    const spans = taskSpans([run('aaaaaaaa', 'k1', 'yesterday'), done('aaaaaaaa', '2026-03-01T07:00:00Z')]);
+    expect(spans.size).toBe(0);
+  });
+});
+
+describe('a committed log cannot name an instant SpecSquad will not read', () => {
+  // `.specsquad/decisions.jsonl` is committed, so anyone who can open a PR
+  // appends a line. The schema accepts only what `toISOString()` writes.
+  const line = (ts: string) => JSON.stringify({ ts, by: 't', kind: 'run', runId: 'aaaaaaaa', taskKey: 'k', changeId: 'add-auth' });
+
+  async function withLog(body: string): Promise<Awaited<ReturnType<typeof loadProject>>> {
+    const d = await repo();
+    await put(d, 'openspec/changes/add-auth/proposal.md', '# a\n');
+    await put(d, 'openspec/changes/add-auth/tasks.md', '## 1. A\n- [ ] 1.1 Add auth middleware\n');
+    await put(d, '.specsquad/decisions.jsonl', body);
+    return loadProject(d);
+  }
+
+  it('refuses an extended year, which would stretch the window to 273,000 years', async () => {
+    const p = await withLog(`${line('+275760-09-13T00:00:00.000Z')}\n`);
+    expect(p.taskSpans.size).toBe(0);
+    expect(p.warnings.some((w) => w.file === '.specsquad/decisions.jsonl')).toBe(true);
+  });
+
+  it('refuses a locale-dependent date, which two developers would read differently', async () => {
+    const p = await withLog(`${line('December 25, 2026 EST')}\n`);
+    expect(p.taskSpans.size).toBe(0);
+  });
+
+  it('refuses an offset form, so string order and time order can never disagree', async () => {
+    const p = await withLog(`${line('2026-03-01T10:00:00+05:00')}\n`);
+    expect(p.taskSpans.size).toBe(0);
+  });
+
+  it('accepts what appendDecision writes, with and without milliseconds', async () => {
+    const p = await withLog(`${line('2026-03-01T10:00:00.000Z')}\n`);
+    expect(p.taskSpans.size).toBe(1);
+    const q = await withLog(`${line('2026-03-01T10:00:00Z')}\n`);
+    expect(q.taskSpans.size).toBe(1);
+  });
+
+  it('drops only the bad line and keeps the good one', async () => {
+    const p = await withLog(`${line('not a time')}\n${JSON.stringify({ ts: '2026-03-01T10:00:00.000Z', by: 't', kind: 'run', runId: 'bbbbbbbb', taskKey: 'k2', changeId: 'add-auth' })}\n`);
+    expect([...p.taskSpans.keys()]).toEqual(['k2']);
+  });
+});
+
+describe('a change is finished only when every one of its tasks is', () => {
+  const spans = () =>
+    taskSpans([run('aaaaaaaa', 'k1', '2026-03-01T06:00:00Z'), done('aaaaaaaa', '2026-03-01T07:00:00Z')]);
+
+  it('stays open while a task of the change was never run', () => {
+    // One task finished, one never started. The change has not finished: saying
+    // so would report work that is still outstanding as closed.
+    const span = changeSpan('c', ['k1', 'k2'], spans());
+    expect(span).toMatchObject({ started: 1, completed: 1 });
+    expect(span.endedAt).toBeUndefined();
+    expect(span.durationMs).toBeUndefined();
+  });
+
+  it('closes when the one task it has is finished', () => {
+    expect(changeSpan('c', ['k1'], spans())).toMatchObject({
+      startedAt: '2026-03-01T06:00:00Z',
+      endedAt: '2026-03-01T07:00:00Z',
+      durationMs: 60 * 60 * 1000,
+    });
+  });
+
+  it('counts a repeated key once, so a duplicate cannot hold a change open', () => {
+    expect(changeSpan('c', ['k1', 'k1'], spans()).endedAt).toBe('2026-03-01T07:00:00Z');
+  });
+
+  it('agrees with mergeSpans, which closes a story on the same rule', () => {
+    // The Timeline draws a change row and the story rows under it. If the two
+    // used different rules, a change could read Closed above an open story.
+    const span = changeSpan('c', ['k1', 'k2'], spans());
+    expect(span.endedAt).toBeUndefined();
+  });
+});

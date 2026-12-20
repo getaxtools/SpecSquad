@@ -225,9 +225,15 @@ describe('decisions record parity', () => {
     ['full', rec({ taskKey: 'k', changeId: 'c', tier: 'heavy', model: 'opus', effort: 'high', source: 'user', reason: 'r', outcome: 'pass', note: 'n', runId: 'abcdef12' })],
     ['unknown key', rec({ extra: 1 })],
     ['bad kind', rec({ kind: 'nope' })],
-    ['missing by', { ts: 'x', kind: 'run' }],
+    ['missing by', { ts: '2026-01-01T00:00:00Z', kind: 'run' }],
     ['ts 41', rec({ ts: longStr(41) })],
     ['ts 40', rec({ ts: longStr(40) })],
+    ['ts offset form', rec({ ts: '2026-01-01T00:00:00+05:00' })],
+    ['ts extended year', rec({ ts: '+275760-09-13T00:00:00.000Z' })],
+    ['ts locale form', rec({ ts: 'December 25, 2026 EST' })],
+    ['ts date only', rec({ ts: '2026-01-01' })],
+    ['ts no millis', rec({ ts: '2026-01-01T00:00:00Z' })],
+    ['ts millis', rec({ ts: '2026-01-01T00:00:00.123Z' })],
     ['by 101', rec({ by: longStr(101) })],
     ['taskKey 201', rec({ taskKey: longStr(201) })],
     ['changeId 201', rec({ changeId: longStr(201) })],
@@ -271,7 +277,7 @@ describe('decisions record parity', () => {
   it.each(recs.filter(([n]) => !['array', 'string', 'null'].includes(n)))('appendDecision: %s', async (_n, input) => {
     const root = mkdtempRealSync('ss-dec-');
     dirs.push(root);
-    const legacy = legacyRecordSchema.safeParse({ ...(input as object), ts: (input as { ts?: unknown }).ts ?? 'now' });
+    const legacy = legacyRecordSchema.safeParse({ ...(input as object), ts: (input as { ts?: unknown }).ts ?? '2026-01-01T00:00:00.000Z' });
     if (legacy.success) {
       const out = await appendDecision(root, input as never);
       expect(JSON.parse(JSON.stringify(out))).toEqual(JSON.parse(JSON.stringify(legacy.data)));

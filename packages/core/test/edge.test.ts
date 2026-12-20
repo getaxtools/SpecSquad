@@ -440,8 +440,8 @@ describe('routing precedence and rule semantics', () => {
 describe('decisions edge cases', () => {
   it('non-JSON line (merge conflict marker) is skipped with a warning; valid lines still apply', async () => {
     const d = await tmp();
-    const good1 = JSON.stringify({ ts: 't1', by: 'a', kind: 'override', taskKey: 'k1', tier: 'light' });
-    const good2 = JSON.stringify({ ts: 't2', by: 'a', kind: 'override', taskKey: 'k2', tier: 'heavy' });
+    const good1 = JSON.stringify({ ts: '2026-01-01T00:00:01.000Z', by: 'a', kind: 'override', taskKey: 'k1', tier: 'light' });
+    const good2 = JSON.stringify({ ts: '2026-01-01T00:00:02.000Z', by: 'a', kind: 'override', taskKey: 'k2', tier: 'heavy' });
     await put(d, '.specsquad/decisions.jsonl', `${good1}\n<<<<<<< HEAD\n=======\n>>>>>>> branch\n${good2}\n`);
     const s = await readDecisions(d);
     expect(s.records).toHaveLength(2);
@@ -453,9 +453,9 @@ describe('decisions edge cases', () => {
   it('schema-invalid records (unknown key, bad kind, bad tier, non-objects) are skipped with warnings', async () => {
     const d = await tmp();
     const lines = [
-      JSON.stringify({ ts: 't', by: 'a', kind: 'override', taskKey: 'k', tier: 'light', evil: 1 }),
-      JSON.stringify({ ts: 't', by: 'a', kind: 'delete' }),
-      JSON.stringify({ ts: 't', by: 'a', kind: 'override', taskKey: 'k', tier: '../x' }),
+      JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', by: 'a', kind: 'override', taskKey: 'k', tier: 'light', evil: 1 }),
+      JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', by: 'a', kind: 'delete' }),
+      JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', by: 'a', kind: 'override', taskKey: 'k', tier: '../x' }),
       'null',
       '[]',
       '42',
@@ -467,7 +467,7 @@ describe('decisions edge cases', () => {
   });
   it('CRLF line endings and blank lines are fine', async () => {
     const d = await tmp();
-    const a = JSON.stringify({ ts: 't', by: 'a', kind: 'override', taskKey: 'k', tier: 'light' });
+    const a = JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', by: 'a', kind: 'override', taskKey: 'k', tier: 'light' });
     await put(d, '.specsquad/decisions.jsonl', `${a}\r\n\r\n${a}\r\n`);
     const s = await readDecisions(d);
     expect(s.records).toHaveLength(2);
@@ -475,7 +475,7 @@ describe('decisions edge cases', () => {
   });
   it('appending when the file has no trailing newline keeps both records on separate lines', async () => {
     const d = await tmp();
-    const a = JSON.stringify({ ts: 't', by: 'a', kind: 'override', taskKey: 'k1', tier: 'light' });
+    const a = JSON.stringify({ ts: '2026-01-01T00:00:00.000Z', by: 'a', kind: 'override', taskKey: 'k1', tier: 'light' });
     await put(d, '.specsquad/decisions.jsonl', a); // no trailing \n
     await appendDecision(d, { by: 'b', kind: 'override', taskKey: 'k2', tier: 'heavy' });
     const raw = await readFile(path.join(d, '.specsquad/decisions.jsonl'), 'utf8');

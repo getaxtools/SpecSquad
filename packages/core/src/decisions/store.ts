@@ -11,8 +11,23 @@ export const DECISIONS_PATH = '.specsquad/decisions.jsonl';
 
 const str = (max: number) => z.optional(z.string().check(z.maxLength(max)));
 
+/**
+ * A timestamp SpecSquad is willing to read: exactly what `toISOString()` writes.
+ *
+ * `decisions.jsonl` is committed, so anyone who can open a PR appends a line to
+ * it. A length cap alone is not enough. `Date.parse` accepts
+ * implementation-defined forms, so `"December 25, 2026 EST"` would give two
+ * developers different instants from the same committed file; and the extended
+ * year form (`+275760-09-13T00:00:00.000Z`, 27 characters) parses to the largest
+ * time value JS has, which would stretch the Timeline's window to 273,000 years
+ * and squeeze every real bar to nothing. Requiring the UTC form closes both:
+ * `appendDecision` writes `new Date().toISOString()`, which always matches, and
+ * a line that does not is dropped with a warning like any other malformed record.
+ */
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
 const recordSchema = z.strictObject({
-  ts: z.string().check(z.maxLength(40)),
+  ts: z.string().check(z.maxLength(40), z.regex(ISO_UTC)),
   by: z.string().check(z.maxLength(100)),
   /**
    * `run` marks a dispatch and `completed` its end, joined on `runId`. They are

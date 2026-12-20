@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { TIER_NAME } from './schema.js';
 
 export const legacyRecordSchema = z.strictObject({
-  ts: z.string().max(40),
+  ts: z.string().max(40).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/),
   by: z.string().max(100),
   kind: z.enum(['override', 'clear', 'run', 'review', 'completed']),
   taskKey: z.string().max(200).optional(),
