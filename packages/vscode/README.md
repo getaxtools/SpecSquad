@@ -50,6 +50,20 @@ Let your orchestrator call the `specsquad-mcp` server (`next_task`, `record_run`
 |---|---|---|
 | `specsquad.userName` | `unknown` | Name stored when you change a task's tier |
 | `specsquad.rootPath` | empty | Folder holding the `openspec/` plan, when it is not in this workspace |
+| `specsquad.vocabulary` | `openspec` | What the board calls each level: `openspec`, `ado` or `jira` |
+
+## Words you already use
+
+OpenSpec has its own names for things, and a board full of them is a lot to
+learn before you can read it. Set `specsquad.vocabulary` to `ado` or `jira` and
+the board uses the names you know — epic, story, task, area path — with
+OpenSpec's own word beside each, so you can still find the thing on disk.
+SpecSquad asks once, the first time you open a board.
+
+A change's tasks are grouped by the headings in its `tasks.md`. Each group
+shows how far along it is, and one whose tasks are all ticked reads Done and
+starts collapsed. **Focus** opens a group on its own, with its tasks in three
+columns: not started, started, and done.
 
 ## Plans in another folder
 

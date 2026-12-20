@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The board can speak the words you already use. A `specsquad.vocabulary` setting picks Azure DevOps (epic, story, task, area path), Jira (epic, story, sub-task, component) or OpenSpec's own (change, section, task, capability); SpecSquad asks once the first time you open a board. Whichever you pick, OpenSpec's own word stays beside it, so the board and the files on disk are recognisably the same thing.
+- A change's tasks are grouped by the headings in its `tasks.md`, and each group carries a status of its own. A group whose tasks are all ticked now reads **Done** and starts collapsed, instead of being drawn as struck-out rows inside a column saying In progress — which is the board saying "in progress" about finished work. Nothing about a change's own status, the queue or any count has changed; the group status is worked out for display.
+- **Focus** on any group opens it on its own, with its tasks laid out in three columns: not started, started, and done. Three, not four: a task in OpenSpec is a checkbox, so "done" is the file's answer, and "started" comes from a task having been sent to a model without being ticked yet. There is no per-task review state to show, because a review is recorded against a whole change.
+- A tab per change, when there is more than one, and the summary now counts the capabilities the open changes touch.
+
 ## 0.2.2
 
 - The status bar tooltip now always names the plan folder SpecSquad is reading. It used to show the path only for a folder outside the workspace, on the grounds that otherwise you know where you are; but the dashboard header shows the *project* name, which an OpenSpec `config.yaml` can set to a product name, so a window reading one repo could announce itself as another and nothing on screen said which folder the numbers came from.

@@ -18,8 +18,9 @@
 
 ## 3. Tabs and the home tab
 - [x] 3.1 Give each change a tab
-- [x] 3.2 Build the home tab: every epic, its progress, its capabilities and
-      the next task waiting
+- [x] 3.2 Make the board the home view: every epic, its progress, its
+      capabilities and the next task waiting, in the words chosen. A second
+      view beside it would hold the same thing twice
 - [x] 3.3 Keep a single-change repo from choosing between identical tabs
 - [x] 3.4 Remember the open tab across a reload, without writing to `openspec/`
 

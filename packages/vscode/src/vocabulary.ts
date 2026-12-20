@@ -112,6 +112,18 @@ export function vocabulary(name: string | undefined): Vocabulary {
   return (name && Object.hasOwn(ALL, name) && ALL[name]) || OPENSPEC;
 }
 
+/**
+ * Plural of a level's name.
+ *
+ * Needed because "Capability" is one of the words: a bare `+ 's'` renders
+ * "capabilitys". Only the -y rule is handled, which is enough for every word
+ * these three vocabularies use, and a word needing more would be a new case
+ * to add here rather than at each call site.
+ */
+export function plural(word: string): string {
+  return /[^aeiou]y$/i.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`;
+}
+
 /** OpenSpec's own word for a level, shown beside whatever the user chose. */
 export function openSpecTerm(level: Level): string {
   return OPENSPEC.levels[level].toLowerCase();

@@ -81,3 +81,27 @@ export function toColumns(tasks: readonly TaskModel[], started: ReadonlySet<stri
   }
   return cols;
 }
+
+/**
+ * What a stored focus points at, once the model has arrived.
+ *
+ * Three answers, not two, because "the tasks have not arrived yet" and "the
+ * story is gone" look identical from the outside and must not be treated
+ * alike. A card's tasks are only sent once it is expanded, so the first model
+ * after a reload carries none: treating that as gone would erase the focus the
+ * reload was meant to restore.
+ */
+export type FocusState =
+  | { kind: 'loading' }
+  | { kind: 'gone' }
+  | { kind: 'ok'; story: StoryModel };
+
+export function resolveFocus(
+  card: { tasks: readonly TaskModel[]; tasksLoaded: boolean } | undefined,
+  storyName: string,
+): FocusState {
+  if (!card) return { kind: 'gone' };
+  if (!card.tasksLoaded) return { kind: 'loading' };
+  const story = toStories(card.tasks).find((s) => s.name === storyName);
+  return story ? { kind: 'ok', story } : { kind: 'gone' };
+}

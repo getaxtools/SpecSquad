@@ -79,12 +79,6 @@ export interface Summary {
   byTier: Record<string, number>;
 }
 
-/**
- * Task keys with a run record and no tick: work that was dispatched and has not
- * come back. The only per-task evidence OpenSpec and the decisions log hold
- * that something began — `tasks.md` records that a task is done, never that it
- * started.
- */
 export interface BoardModel {
   /** 'no-openspec': the workspace has no openspec/ folder, so there is nothing to show yet. */
   state: 'ok' | 'no-openspec';
@@ -112,7 +106,11 @@ export interface BoardModel {
    * so an unknown value falls back there too rather than arriving half-built.
    */
   vocabulary: VocabularyName;
-  /** Keys of tasks with a run record. Empty in a repo that has dispatched none. */
+  /**
+   * Keys of tasks a run record names: the only per-task evidence that work
+   * began, because `tasks.md` records that a task is done and never that it
+   * started. Empty in a repo that has sent nothing to a model.
+   */
   startedKeys: string[];
   updatedAt: string;
 }

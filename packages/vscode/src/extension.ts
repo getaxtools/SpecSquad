@@ -346,7 +346,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     try {
       await vscode.workspace.getConfiguration('specsquad').update('vocabulary', match.id, vscode.ConfigurationTarget.Global);
     } catch (e) {
-      await reportError('could not save the vocabulary', e as Error);
+      await reportError('could not save the vocabulary', e instanceof Error ? e : new Error(String(e)));
     }
   };
 

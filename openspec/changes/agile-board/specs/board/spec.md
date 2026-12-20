@@ -94,14 +94,19 @@ chosen vocabulary.
 - THEN each of its tasks appears once, and the columns together account for all
   of them
 
-### Requirement: Many changes are tabs, with a home tab over all of them
-The board SHALL show each change as its own tab, and SHALL open on a home tab
-summarising every change.
+### Requirement: Many changes are tabs, over a view of all of them
+The board SHALL show each change as its own tab, and SHALL open on the view
+that summarises every change.
 
 #### Scenario: a repo with several changes
 - WHEN more than one change is present
-- THEN each is a tab, and the home tab lists every epic with its progress, the
-  capabilities it touches and the next task waiting
+- THEN each is a tab, and the board it opens on lists every epic with its
+  progress, the capabilities it touches and the next task waiting
+
+#### Scenario: the board itself is that view
+- WHEN the board is opened
+- THEN the summary and the columns already over every change are what it opens
+  on, rather than a second view beside them that would hold the same thing
 
 #### Scenario: a repo with one change
 - WHEN only one change is present

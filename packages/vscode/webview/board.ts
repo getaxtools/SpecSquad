@@ -2,8 +2,8 @@
 // Dashboard webview. Builds the page with DOM APIs and textContent only:
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
-import { toColumns, toStories, type StoryModel } from '../src/stories.js';
-import { levelLabel, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
+import { resolveFocus, toColumns, toStories, type StoryModel } from '../src/stories.js';
+import { levelLabel, plural, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
@@ -35,6 +35,9 @@ const state: State = {
     : [],
 };
 const collapsedStories = new Set(state.collapsedStories);
+/** The words this board speaks; unknown values fall back to OpenSpec's own. */
+const vocab = (m: BoardModel) => vocabulary(m.vocabulary);
+const expanded = new Set(state.expanded);
 /** A focus from stored state is only trusted after its shape is checked. */
 const savedFocus = saved.focus;
 if (
@@ -43,10 +46,10 @@ if (
   typeof savedFocus.story === 'string' && savedFocus.story.length <= 300
 ) {
   state.focus = { dir: savedFocus.dir, story: savedFocus.story };
+  // The focused change must be expanded, or its tasks are never requested and
+  // the focus view waits for a load that nobody asked for.
+  expanded.add(savedFocus.dir);
 }
-/** The words this board speaks; unknown values fall back to OpenSpec's own. */
-const vocab = (m: BoardModel) => vocabulary(m.vocabulary);
-const expanded = new Set(state.expanded);
 let current: BoardModel | undefined;
 
 const save = () => vscode.setState({ ...state, expanded: [...expanded], collapsedStories: [...collapsedStories] } satisfies State);
@@ -186,15 +189,16 @@ function renderStats(m: BoardModel): HTMLElement {
   // use the same words. Areas are counted from the capabilities the open
   // changes touch: what is being specified, not only what is being ticked.
   const v = vocab(m);
-  const epics = v.levels.epic.toLowerCase();
+  const epics = plural(v.levels.epic).toLowerCase();
   const tasksWord = v.levels.task.toLowerCase();
+  const tasksPlural = plural(v.levels.task).toLowerCase();
   const areas = new Set(
     m.columns.flatMap((c) => c.cards).filter((c) => c.status !== 'archived').flatMap((c) => c.files.map((f) => f.capability).filter((x): x is string => !!x)),
   );
   row.append(
-    stat(`Active ${epics}s`, String(s.activeChanges), `${s.inProgress} ${statusLabel(v, 'in_progress').toLowerCase()}`),
-    stat(`Open ${tasksWord}s`, String(s.openTasks), areas.size ? `${areas.size} ${v.levels.area.toLowerCase()}${areas.size === 1 ? '' : 's'} touched` : `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
-    stat(statusLabel(v, 'done'), `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} ${tasksWord}s`, progress(s.doneTasks, s.totalTasks)),
+    stat(`Active ${epics}`, String(s.activeChanges), `${s.inProgress} ${statusLabel(v, 'in_progress').toLowerCase()}`),
+    stat(`Open ${tasksPlural}`, String(s.openTasks), areas.size ? `${areas.size} ${(areas.size === 1 ? v.levels.area : plural(v.levels.area)).toLowerCase()} touched` : `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
+    stat(statusLabel(v, 'done'), `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} ${tasksPlural}`, progress(s.doneTasks, s.totalTasks)),
     stat(statusLabel(v, 'review'), String(s.inReview), s.inReview ? 'waiting for a passing review' : 'nothing waiting'),
   );
   return row;
@@ -283,6 +287,9 @@ function renderToolbar(m: BoardModel): HTMLElement {
   if (cards.length > 1) {
     for (const card of cards.slice(0, MAX_CHANGE_TABS)) {
       const open = expanded.has(card.dir) && state.view === 'board' && !state.focus;
+      // Not role=tab: several changes can be expanded at once, so none of these
+      // is "the selected tab". It is a shortcut that opens a change and scrolls
+      // to it, and saying otherwise would mislead a screen reader.
       const t = button(card.id, `tab tab-change${open ? ' active' : ''}`, () => {
         state.view = 'board';
         state.focus = undefined;
@@ -292,8 +299,7 @@ function renderToolbar(m: BoardModel): HTMLElement {
         render();
         document.querySelector(`[data-dir="${cssEscape(card.dir)}"]`)?.scrollIntoView({ block: 'nearest' });
       });
-      t.setAttribute('role', 'tab');
-      t.setAttribute('aria-selected', String(open));
+      t.setAttribute('aria-expanded', String(open));
       t.title = `${card.id} \u2014 ${card.done}/${card.total} done`;
       t.prepend(el('span', `tab-dot dot-${card.status}`));
       tabs.append(t);
@@ -472,7 +478,9 @@ function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLEle
   focusBtn.title = `Open this ${levelLabel(vocab(m), 'story').chosen.toLowerCase()} on its own`;
   focusBtn.addEventListener('click', () => {
     state.focus = { dir: card.dir, story: story.name };
+    expanded.add(card.dir);
     save();
+    requestTasks();
     renderView();
   });
   const row = el('div', 'story-row');
@@ -511,7 +519,7 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   // a change's deltas and its tasks are parallel, so nesting tasks under one
   // would promise a drill-down with nothing behind it. Shown as a chip here.
   const areaName = levelLabel(vocab(m), 'area').chosen;
-  for (const a of [...new Set(card.files.filter((f) => f.capability).map((f) => f.capability!))]) {
+  for (const a of [...new Set(card.files.flatMap((f) => (f.capability ? [f.capability] : [])))]) {
     const chip = el('span', 'area', a);
     chip.title = `${areaName}: ${a}`;
     meta.append(chip);
@@ -653,9 +661,12 @@ function renderWelcome(): HTMLElement {
  */
 function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
   const card = m.columns.flatMap((c) => c.cards).find((c) => c.dir === focus.dir);
-  if (!card || !card.tasksLoaded) return undefined;
-  const story = toStories(card.tasks).find((x) => x.name === focus.story);
-  if (!story) return undefined;
+  const resolved = resolveFocus(card, focus.story);
+  // Not loaded yet is not gone: a reload sends every card without tasks, so
+  // clearing the focus here would erase the thing the reload was restoring.
+  if (resolved.kind === 'loading') return el('div', 'empty', 'Loading tasks\u2026');
+  if (resolved.kind === 'gone' || !card) return undefined;
+  const story = resolved.story;
 
   const wrap = el('div', 'focus');
   const trail = el('nav', 'trail');
@@ -700,9 +711,7 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
     if (!items.length) {
       // An empty column says what would fill it: "started" is invisible in a
       // repo that has dispatched nothing, which is most of them.
-      body.append(el('p', 'kcol-empty', key === 'prog'
-        ? 'Nothing dispatched. A task appears here once it has a run record and no tick yet.'
-        : 'Nothing here.'));
+      body.append(el('p', 'kcol-empty', COLUMN_EMPTY[key]));
     }
     for (const t of items) {
       const tc = el('article', `tcard${t.ref === m.next?.ref ? ' has-next' : ''}`);
@@ -735,8 +744,10 @@ function renderFocus(m: BoardModel, focus: Focus): HTMLElement | undefined {
 function renderLegend(m: BoardModel): HTMLElement | undefined {
   const v = vocab(m);
   const rows = (['epic', 'story', 'task', 'area'] as Level[])
-    .map((lv) => ({ lv, ...levelLabel(v, lv) }))
-    .filter((r) => r.openSpec);
+    .flatMap((lv) => {
+      const { chosen, openSpec } = levelLabel(v, lv);
+      return openSpec ? [{ lv, chosen, openSpec }] : [];
+    });
   if (!rows.length) return undefined;
   const box = el('details', 'legend');
   box.append(el('summary', undefined, `What these words mean (${v.label})`));
@@ -745,12 +756,25 @@ function renderLegend(m: BoardModel): HTMLElement | undefined {
     const tr = el('tr');
     const c1 = el('td');
     c1.append(el('span', `level level-${r.lv}`, r.chosen.toUpperCase()));
-    tr.append(c1, el('td', 'muted', r.openSpec!), el('td', undefined, LEGEND_TEXT[r.lv]));
+    tr.append(c1, el('td', 'muted', r.openSpec), el('td', undefined, LEGEND_TEXT[r.lv]));
     table.append(tr);
   }
   box.append(table);
   return box;
 }
+
+/**
+ * What would put a task in an empty column.
+ *
+ * Plain words: a reader who has never run SpecSquad does not know what a "run
+ * record" is, and the middle column is empty in every repo that has not sent a
+ * task to a model — which is most of them.
+ */
+const COLUMN_EMPTY: Record<'todo' | 'prog' | 'done', string> = {
+  todo: 'Every task here has been started or finished.',
+  prog: 'No task has been sent to a model yet. One shows here once it is sent and not yet ticked.',
+  done: 'Tasks appear here once they are ticked in tasks.md.',
+};
 
 const LEGEND_TEXT: Record<Level, string> = {
   epic: 'A folder of proposed work under openspec/changes/.',

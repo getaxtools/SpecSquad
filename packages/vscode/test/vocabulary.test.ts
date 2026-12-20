@@ -11,12 +11,13 @@ import {
   VOCABULARY_NAMES,
   levelLabel,
   openSpecTerm,
+  plural,
   statusLabel,
   vocabulary,
   type Level,
 } from '../src/vocabulary.js';
 import { noOpenSpecModel, toBoardModel, type TaskModel } from '../src/model.js';
-import { toColumns, toStories } from '../src/stories.js';
+import { resolveFocus, toColumns, toStories } from '../src/stories.js';
 import { loadProject } from '@specsquad/core';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -396,5 +397,66 @@ describe('the home view over several changes', () => {
     expect(m.columns.flatMap((c) => c.cards)).toEqual([]);
     expect(m.summary.activeChanges).toBe(0);
     expect(m.vocabulary).toBe('openspec');
+  });
+});
+
+// The focus survives a reload only if "not loaded yet" is told apart from
+// "gone". The first model after a reload carries no tasks for any card, so
+// treating that as gone erased the focus the reload was restoring.
+describe('resolveFocus', () => {
+  const loaded = { tasks: [task('A', false, '1'), task('B', true, '2')], tasksLoaded: true };
+
+  it('finds the story once its tasks have arrived', () => {
+    const r = resolveFocus(loaded, 'A');
+    expect(r.kind).toBe('ok');
+    if (r.kind === 'ok') expect(r.story.name).toBe('A');
+  });
+
+  it('says loading, not gone, while the tasks are still coming', () => {
+    expect(resolveFocus({ tasks: [], tasksLoaded: false }, 'A').kind).toBe('loading');
+  });
+
+  it('says loading even when the card has no tasks yet at all', () => {
+    expect(resolveFocus({ tasks: [], tasksLoaded: false }, 'anything').kind).toBe('loading');
+  });
+
+  it('says gone when the change itself is not there', () => {
+    expect(resolveFocus(undefined, 'A').kind).toBe('gone');
+  });
+
+  it('says gone once the tasks are loaded and the story is missing', () => {
+    expect(resolveFocus(loaded, 'renamed').kind).toBe('gone');
+  });
+
+  it('matches the story name exactly', () => {
+    expect(resolveFocus(loaded, 'a').kind).toBe('gone');
+    expect(resolveFocus(loaded, 'B').kind).toBe('ok');
+  });
+});
+
+describe('plural', () => {
+  it.each([
+    ['Capability', 'Capabilities'],
+    ['Story', 'Stories'],
+    ['Epic', 'Epics'],
+    ['Task', 'Tasks'],
+    ['Sub-task', 'Sub-tasks'],
+    ['Area Path', 'Area Paths'],
+    ['Change', 'Changes'],
+  ])('%s -> %s', (one, many) => {
+    expect(plural(one)).toBe(many);
+  });
+
+  // "capabilitys" reached the summary line before this existed.
+  it('never leaves a bare y+s for any level of any vocabulary', () => {
+    for (const v of VOCABULARIES) {
+      for (const lv of LEVELS) {
+        expect(plural(v.levels[lv]), `${v.id}.${lv}`).not.toMatch(/[^aeiou]ys$/i);
+      }
+    }
+  });
+
+  it('keeps a vowel before y', () => {
+    expect(plural('Day')).toBe('Days');
   });
 });
