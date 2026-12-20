@@ -281,8 +281,6 @@ function renderTiers(m: BoardModel): HTMLElement {
   return box;
 }
 
-/** Enough tabs for any ordinary plan, bounded so a big repo cannot fill the bar. */
-
 /**
  * The card drawn for each change, so a tab can scroll to it.
  *

@@ -112,9 +112,14 @@ export type FocusState =
  * Resolve a stored focus.
  *
  * An empty `storyName` means the whole change: every task in it, in one set of
- * columns. A section heading can never be empty — `toStories` only names a
- * story from a heading it read — so the empty string is free to mean this, and
- * a change with no headings at all still focuses as a whole.
+ * columns.
+ *
+ * A section name *can* be empty — tasks written before any heading carry one,
+ * and a heading of bare hashes trims to nothing — so the empty string is not a
+ * value only this meaning can hold. It is safe anyway: the tasks shown are
+ * always the focused card's own, so `''` can never name another change's work.
+ * An unnamed section simply folds into the whole-change view, and no path in
+ * the board offers Focus on one: `renderStory` returns early for it.
  */
 export function resolveFocus(
   card: { id?: string; tasks: readonly TaskModel[]; tasksLoaded: boolean } | undefined,

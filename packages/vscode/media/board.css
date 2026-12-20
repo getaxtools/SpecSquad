@@ -268,8 +268,6 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .legend-table td { padding: 4px 10px 4px 0; vertical-align: top; }
 .area { font-size: .72em; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--vscode-panel-border); color: var(--muted); }
 
-/* One tab per change, after Board and Tasks. The dot carries its status. */
-
 /* ---------- Finished view ---------- */
 
 .finished-view { display: flex; flex-direction: column; gap: 18px; padding: 4px 0 16px; }
