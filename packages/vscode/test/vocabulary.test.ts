@@ -1,0 +1,198 @@
+/**
+ * The vocabulary the board speaks, and the stories it groups tasks into.
+ *
+ * Both are pure: no vscode, no disk. The host reads a setting and passes the
+ * name in, and the webview asks for labels — so everything worth getting wrong
+ * is testable here.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  VOCABULARIES,
+  VOCABULARY_NAMES,
+  levelLabel,
+  openSpecTerm,
+  statusLabel,
+  vocabulary,
+  type Level,
+} from '../src/vocabulary.js';
+import { toStories, type TaskModel } from '../src/model.js';
+
+const LEVELS: Level[] = ['epic', 'story', 'task', 'area'];
+
+describe('vocabulary', () => {
+  it('knows the three it offers, with OpenSpec first', () => {
+    expect(VOCABULARIES.map((v) => v.id)).toEqual(['openspec', 'ado', 'jira']);
+    expect([...VOCABULARY_NAMES].sort()).toEqual(['ado', 'jira', 'openspec']);
+  });
+
+  it('names every level in every vocabulary', () => {
+    for (const v of VOCABULARIES) {
+      for (const level of LEVELS) {
+        expect(v.levels[level], `${v.id}.${level}`).toBeTruthy();
+      }
+      for (const col of ['todo', 'prog', 'done'] as const) {
+        expect(v.columns[col], `${v.id}.${col}`).toBeTruthy();
+      }
+    }
+  });
+
+  it.each([
+    ['openspec', 'Change'],
+    ['ado', 'Epic'],
+    ['jira', 'Epic'],
+  ])('%s calls a change %s', (name, epic) => {
+    expect(vocabulary(name).levels.epic).toBe(epic);
+  });
+
+  it('calls a task a sub-task only in Jira', () => {
+    expect(vocabulary('jira').levels.task).toBe('Sub-task');
+    expect(vocabulary('ado').levels.task).toBe('Task');
+    expect(vocabulary('openspec').levels.task).toBe('Task');
+  });
+
+  // A capability is an area of behaviour that outlives the changes touching it,
+  // and tasks do not hang from it, so no vocabulary may call it a story.
+  it('never calls a capability a story', () => {
+    for (const v of VOCABULARIES) {
+      expect(v.levels.area, v.id).not.toBe(v.levels.story);
+    }
+  });
+
+  it.each([undefined, '', 'ADO', 'azure-devops', 'nonsense', '__proto__', 'constructor'])(
+    'falls back to OpenSpec for %o rather than showing blanks',
+    (bad) => {
+      const v = vocabulary(bad as string | undefined);
+      expect(v.id).toBe('openspec');
+      expect(v.levels.epic).toBe('Change');
+    },
+  );
+
+  describe('levelLabel', () => {
+    it('gives the chosen word and OpenSpec own word beside it', () => {
+      expect(levelLabel(vocabulary('ado'), 'epic')).toEqual({ chosen: 'Epic', openSpec: 'change' });
+      expect(levelLabel(vocabulary('jira'), 'area')).toEqual({ chosen: 'Component', openSpec: 'capability' });
+    });
+
+    // On OpenSpec the two would be the same word twice, which is noise.
+    it('says nothing twice when the user is already on OpenSpec', () => {
+      for (const level of LEVELS) {
+        expect(levelLabel(vocabulary('openspec'), level).openSpec, level).toBeUndefined();
+      }
+    });
+
+    it('keeps OpenSpec own word available whatever is chosen', () => {
+      expect(openSpecTerm('story')).toBe('section');
+      expect(openSpecTerm('task')).toBe('task');
+    });
+
+    // The point of showing both: the board teaches the format instead of hiding it.
+    it('shows the OpenSpec word for every level a non-OpenSpec vocabulary renames', () => {
+      for (const v of VOCABULARIES.filter((x) => x.id !== 'openspec')) {
+        for (const level of LEVELS) {
+          const { chosen, openSpec } = levelLabel(v, level);
+          if (chosen !== vocabulary('openspec').levels[level]) {
+            expect(openSpec, `${v.id}.${level}`).toBeTruthy();
+          }
+        }
+      }
+    });
+  });
+
+  describe('statusLabel', () => {
+    it.each([
+      ['ado', 'in_progress', 'Active'],
+      ['ado', 'done', 'Closed'],
+      ['jira', 'in_progress', 'In Progress'],
+      ['jira', 'review', 'In Review'],
+      ['openspec', 'in_progress', 'In progress'],
+    ])('%s names %s as %s', (name, status, label) => {
+      expect(statusLabel(vocabulary(name), status)).toBe(label);
+    });
+
+    it('names every status core can derive, in every vocabulary', () => {
+      for (const v of VOCABULARIES) {
+        for (const st of ['proposed', 'ready', 'in_progress', 'review', 'done', 'archived']) {
+          expect(statusLabel(v, st), `${v.id}.${st}`).toBeTruthy();
+        }
+      }
+    });
+
+    it('passes an unknown status through rather than blanking it', () => {
+      expect(statusLabel(vocabulary('ado'), 'invented')).toBe('invented');
+    });
+  });
+});
+
+const task = (section: string, done: boolean, n = ''): TaskModel => ({
+  key: `k${section}${n}${done}`,
+  ref: `r#${n}`,
+  number: n,
+  section,
+  text: `task ${n}`,
+  done,
+  line: 1,
+  tier: 'standard',
+  model: 'sonnet',
+  effort: 'medium',
+  source: 'default',
+  reason: 'default',
+  next: false,
+});
+
+describe('toStories', () => {
+  it('groups tasks by their section, in file order', () => {
+    const s = toStories([task('A', true, '1'), task('A', false, '2'), task('B', false, '3')]);
+    expect(s.map((x) => x.name)).toEqual(['A', 'B']);
+    expect(s[0]!.tasks).toHaveLength(2);
+    expect(s[1]!.tasks).toHaveLength(1);
+  });
+
+  it('counts done and total per story', () => {
+    const [a] = toStories([task('A', true, '1'), task('A', true, '2'), task('A', false, '3')]);
+    expect(a).toMatchObject({ done: 2, total: 3 });
+  });
+
+  // The whole point: a finished section inside an unfinished change reads Done,
+  // not as struck-out rows under In progress.
+  it('calls a fully ticked story done, whatever its change is doing', () => {
+    const s = toStories([task('A', true, '1'), task('A', true, '2'), task('B', false, '3')]);
+    expect(s[0]!.status).toBe('done');
+    expect(s[1]!.status).toBe('ready');
+  });
+
+  it.each([
+    [[true, true], 'done'],
+    [[false, false], 'ready'],
+    [[true, false], 'in_progress'],
+    [[false, true], 'in_progress'],
+  ])('%o is %s', (ticks, status) => {
+    const [s] = toStories((ticks as boolean[]).map((d, i) => task('A', d, String(i))));
+    expect(s!.status).toBe(status);
+  });
+
+  it('handles tasks written before any heading, which carry no section', () => {
+    const s = toStories([task('', false, '1'), task('A', false, '2')]);
+    expect(s.map((x) => x.name)).toEqual(['', 'A']);
+  });
+
+  it('is empty for a change with no tasks', () => {
+    expect(toStories([])).toEqual([]);
+  });
+
+  // The parser carries one running heading, so a heading that comes back later
+  // is a new run of tasks, not a reopened group. Keeping file order means the
+  // board always reads in the same order as tasks.md.
+  it('starts a new story when a section name comes back after another', () => {
+    const s = toStories([task('A', true, '1'), task('B', false, '2'), task('A', false, '3')]);
+    expect(s.map((x) => x.name)).toEqual(['A', 'B', 'A']);
+    expect(s[0]!.status).toBe('done');
+    expect(s[2]!.status).toBe('ready');
+  });
+
+  it('accounts for every task exactly once', () => {
+    const tasks = [task('A', true, '1'), task('A', false, '2'), task('B', true, '3'), task('', false, '4')];
+    const s = toStories(tasks);
+    expect(s.flatMap((x) => x.tasks)).toEqual(tasks);
+    expect(s.reduce((n, x) => n + x.total, 0)).toBe(tasks.length);
+  });
+});
