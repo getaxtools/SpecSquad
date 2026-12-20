@@ -387,7 +387,7 @@ describe('manifest', () => {
   it('every command registered or executed in src is contributed, and every contributed command is registered', () => {
     const src = ['extension.ts', 'board.ts', 'policyEditor.ts', 'trees.ts'].map(SRC).join('\n');
     const used = new Set([...src.matchAll(/['"`](specsquad\.[A-Za-z]+)['"`]/g)].map((m) => m[1]!));
-    const nonCommands = new Set(['specsquad.active', 'specsquad.board', 'specsquad.status', 'specsquad.next', 'specsquad.recent', 'specsquad.userName', 'specsquad.rootPath', 'specsquad.approvedRoots', 'specsquad.transcriptsDir', 'specsquad.vocabulary', 'specsquad.vocabularyAsked']);
+    const nonCommands = new Set(['specsquad.active', 'specsquad.board', 'specsquad.status', 'specsquad.next', 'specsquad.recent', 'specsquad.userName', 'specsquad.rootPath', 'specsquad.approvedRoots', 'specsquad.transcriptsDir', 'specsquad.vocabulary', 'specsquad.vocabularyAsked', 'specsquad.walkthroughShown']);
     for (const id of used) if (!nonCommands.has(id)) expect(declared.has(id), `${id} used in src but not contributed`).toBe(true);
     const registered = new Set([...SRC('extension.ts').matchAll(/registerCommand\(\s*['"](specsquad\.[A-Za-z]+)['"]/g)].map((m) => m[1]!));
     for (const id of declared) expect(registered.has(id), `${id} contributed but never registered`).toBe(true);

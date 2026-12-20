@@ -291,6 +291,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const getStarted = () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
 
+  /**
+   * Show the walkthrough the first time SpecSquad runs on this machine.
+   *
+   * Once, and never again: the flag goes to `globalState` before the
+   * walkthrough opens, so a failure to open does not arm it for every later
+   * window. `globalState` is per machine and a repo cannot write it, so cloning
+   * a project cannot make this appear again.
+   *
+   * It does not open over a workspace that already has a plan: someone whose
+   * folder SpecSquad can already read gets the board, not an explainer.
+   */
+  const showWalkthroughOnce = async (): Promise<void> => {
+    if (context.globalState.get<boolean>(WALKTHROUGH_SHOWN_KEY)) return;
+    await context.globalState.update(WALKTHROUGH_SHOWN_KEY, true);
+    try {
+      await getStarted();
+    } catch {
+      // A walkthrough that will not open is not worth an error popup on a
+      // first run; the command stays in the palette.
+    }
+  };
+
   const actions: Record<DashboardAction, () => unknown> = {
     routingRules: () => vscode.commands.executeCommand('specsquad.openPolicy'),
     setUpAgents: () => vscode.commands.executeCommand('specsquad.generateAgents'),
@@ -463,6 +485,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await open();
   if (session) return;
 
+  // Nothing to show yet: this is the moment a first-time user has no plan and
+  // no board, so the walkthrough is the only thing that explains what to do.
+  void showWalkthroughOnce();
+
   // No plan yet: start as soon as an openspec/ folder appears in the workspace,
   // then drop these watchers so later file events do not re-check every folder.
   const bootWatchers: vscode.FileSystemWatcher[] = [];
@@ -496,6 +522,7 @@ const settingVocabulary = (): string | undefined => vscode.workspace.getConfigur
 const APPROVED_KEY = 'specsquad.approvedRoots';
 /** Set once the vocabulary question has been put, answered or not. */
 const VOCAB_ASKED_KEY = 'specsquad.vocabularyAsked';
+const WALKTHROUGH_SHOWN_KEY = 'specsquad.walkthroughShown';
 /** Enough for anyone's plan folders, and bounded so the key cannot grow without end. */
 const MAX_APPROVED = 50;
 
@@ -563,7 +590,7 @@ function renderStatus(item: vscode.StatusBarItem, model: BoardModel, error?: Err
   const where = root ? `${label}:\n${root}\n\n` : '';
   if (error) {
     item.text = '$(warning) SpecSquad';
-    item.tooltip = `${where}SpecSquad could not read the plan. See the SpecSquad output for details.`;
+    item.tooltip = `${where}SpecSquad could not read the plan. See the SpecSquad output for details.\n\nClick to open the SpecSquad dashboard.`;
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     return;
   }
@@ -571,5 +598,8 @@ function renderStatus(item: vscode.StatusBarItem, model: BoardModel, error?: Err
   item.text = model.next
     ? `$(checklist) ${model.summary.inProgress} in progress · next ${model.next.ref} (${model.next.tier})`
     : `$(checklist) ${model.summary.inProgress} in progress · nothing ready`;
-  item.tooltip = model.next ? `${where}${model.next.text}\n${model.next.reason}\n\nClick to open the SpecSquad dashboard.` : `${where}Open the SpecSquad dashboard`;
+  // Every state ends with the same line: the item is clickable in all of them,
+  // and a status bar gives no other sign that it is.
+  const click = 'Click to open the SpecSquad dashboard.';
+  item.tooltip = model.next ? `${where}${model.next.text}\n${model.next.reason}\n\n${click}` : `${where}Nothing is ready to run.\n\n${click}`;
 }

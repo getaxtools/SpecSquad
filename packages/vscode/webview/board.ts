@@ -508,10 +508,23 @@ function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLEle
   }
   const id = `${card.dir}\u0000${story.name}`;
   const open = collapsedStories.has(id) ? false : story.status !== 'done';
+  const word = levelLabel(vocab(m), 'story').chosen.toLowerCase();
+  const focusStory = () => {
+    state.focus = { dir: card.dir, story: story.name };
+    expanded.add(card.dir);
+    save();
+    requestTasks();
+    renderView();
+  };
+
+  // The caret and the counts expand in place; the title opens the story on its
+  // own. Two jobs, so two controls rather than one button doing both: a reader
+  // who wants the tasks under this heading clicks the heading.
   const head = el('button', 'story-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', String(open));
-  head.append(el('span', 'caret', open ? '\u25be' : '\u25b8'), levelChip(m, 'story'), el('span', 'story-title', story.name));
+  head.title = open ? 'Collapse' : 'Expand';
+  head.append(el('span', 'caret', open ? '\u25be' : '\u25b8'), levelChip(m, 'story'));
   head.append(el('span', 'count', `${story.done}/${story.total}`));
   head.append(el('span', `story-status s-${story.status}`, statusLabel(vocab(m), story.status)));
   head.addEventListener('click', () => {
@@ -521,18 +534,20 @@ function renderStory(card: CardModel, story: StoryModel, m: BoardModel): HTMLEle
     save();
     renderView();
   });
+
+  const title = el('button', 'story-title-btn');
+  title.type = 'button';
+  title.title = `Click to focus \u2014 opens this ${word} on its own, with its tasks in columns`;
+  title.append(el('span', 'story-title', story.name));
+  title.addEventListener('click', focusStory);
+
   const focusBtn = el('button', 'focus-btn', 'Focus');
   focusBtn.type = 'button';
-  focusBtn.title = `Open this ${levelLabel(vocab(m), 'story').chosen.toLowerCase()} on its own`;
-  focusBtn.addEventListener('click', () => {
-    state.focus = { dir: card.dir, story: story.name };
-    expanded.add(card.dir);
-    save();
-    requestTasks();
-    renderView();
-  });
+  focusBtn.title = `Click to focus \u2014 opens this ${word} on its own, with its tasks in columns`;
+  focusBtn.addEventListener('click', focusStory);
+
   const row = el('div', 'story-row');
-  row.append(head, focusBtn);
+  row.append(head, title, focusBtn);
   wrap.append(row);
   if (open) {
     fill();
@@ -552,6 +567,13 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   head.setAttribute('aria-expanded', String(open));
   head.append(el('span', 'caret', open ? '▾' : '▸'), levelChip(m, 'epic'), el('span', 'card-title', card.id));
   if (card.total) head.append(el('span', 'count', `${card.done}/${card.total}`));
+  // Says what the click does and what it reveals: the stories inside are where
+  // Focus lives, and nothing on a collapsed card hints that.
+  head.title = open
+    ? `Collapse ${card.id}`
+    : card.total
+      ? `Open ${card.id} \u2014 then click a ${levelLabel(vocab(m), 'story').chosen.toLowerCase()} to focus it`
+      : `Open ${card.id}`;
   head.addEventListener('click', () => {
     if (open) expanded.delete(card.dir);
     else expanded.add(card.dir);
