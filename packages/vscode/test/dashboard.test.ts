@@ -30,11 +30,19 @@ describe('dashboard model', () => {
     expect(s.openTasks).toBe(s.totalTasks - s.doneTasks);
   });
 
-  it('leaves archived changes out of the summary', async () => {
+  it('leaves archived changes out of every in-flight number, and counts them only as finished', async () => {
     const p = await loadProject(FIXTURE);
     const before = toBoardModel(p).summary;
     p.changes = p.changes.filter((c) => !c.archived);
-    expect(toBoardModel(p).summary).toEqual(before);
+    const after = toBoardModel(p).summary;
+    // Archived work contributes to nothing that answers "what is being worked
+    // on": dropping it leaves every in-flight number untouched.
+    const inFlight = ({ finishedChanges, archivedChanges, finishedTasks, ...rest }: typeof before) => rest;
+    expect(inFlight(after)).toEqual(inFlight(before));
+    // It is counted as finished, though, which is the whole point: it used to
+    // be left out of every number on the dashboard.
+    expect(before).toMatchObject({ finishedChanges: 1, archivedChanges: 1, finishedTasks: 2 });
+    expect(after).toMatchObject({ finishedChanges: 0, archivedChanges: 0, finishedTasks: 0 });
   });
 
   it('points the next task at its change folder and tasks.md line', async () => {

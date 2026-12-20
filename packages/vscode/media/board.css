@@ -219,3 +219,29 @@ select.tier option { color: var(--vscode-dropdown-foreground); background: var(-
 .tab-dot.dot-in_progress { background: var(--vscode-charts-orange, #d18616); }
 .tab-dot.dot-done { background: var(--vscode-testing-iconPassed, #3fb950); }
 .tab-dot.dot-review { background: var(--vscode-charts-purple, #b180d7); }
+
+/* ---------- Finished view ---------- */
+
+.finished-view { display: flex; flex-direction: column; gap: 18px; padding: 4px 0 16px; }
+.fin-top { display: flex; align-items: baseline; gap: 8px; }
+.fin-top h2 { margin: 0; font-size: 1.05em; }
+.fin-note { max-width: 70ch; margin: -8px 0 0; font-size: .9em; }
+.fin-group { display: flex; flex-direction: column; gap: 8px; }
+.fin-date {
+  display: flex; align-items: baseline; gap: 8px; margin: 0;
+  font-size: .85em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border); padding-bottom: 4px;
+}
+.fin-card {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--vscode-editorWidget-background, #252526);
+}
+.fin-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fin-id { font-weight: 600; font-size: 1em; }
+.fin-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: .9em; }
+/* Archived work has left changes/ for good; done work has not, so the two are
+   told apart by colour as well as by the badge's own text. */
+.badge-archived { background: var(--vscode-badge-background, #4d4d4d); color: var(--vscode-badge-foreground, #fff); }
+.badge-done { background: var(--vscode-testing-iconPassed, #388a34); color: var(--vscode-editor-background, #1e1e1e); }

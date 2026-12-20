@@ -3,8 +3,10 @@
  * No vscode imports here, so it can be unit-tested with vitest.
  */
 import { cleanName, taskRef, type ChangeStatus, type Project } from '@specsquad/core';
+import { countAllFinished, toFinished, type FinishedGroup } from './finished.js';
 import { vocabulary, type VocabularyName } from './vocabulary.js';
 export { toStories, type StoryModel } from './stories.js';
+export { countAllFinished, countFinished, MAX_FINISHED_SENT, toFinished, type FinishedCard, type FinishedGroup } from './finished.js';
 
 export const COLUMNS: { status: ChangeStatus; label: string }[] = [
   { status: 'proposed', label: 'Proposed' },
@@ -67,7 +69,15 @@ export interface TierInfo {
   description?: string;
 }
 
-/** Headline numbers for the dashboard (archived changes are left out). */
+/**
+ * Headline numbers for the dashboard.
+ *
+ * `activeChanges`, `inProgress` and `inReview` count work still in flight and
+ * leave archived changes out, as they always have: those three answer "what is
+ * being worked on", and an archived change is not. Finished work is counted
+ * separately in `finishedChanges` rather than folded in, so neither number has
+ * to mean two things.
+ */
 export interface Summary {
   activeChanges: number;
   inProgress: number;
@@ -75,6 +85,15 @@ export interface Summary {
   openTasks: number;
   doneTasks: number;
   totalTasks: number;
+  /**
+   * Changes that are done or archived. Counted so finished work appears in the
+   * totals at all; it used to be left out of every number on the dashboard.
+   */
+  finishedChanges: number;
+  /** How many of `finishedChanges` sit in `changes/archive/`. */
+  archivedChanges: number;
+  /** Tasks in finished changes, which `totalTasks` leaves out. */
+  finishedTasks: number;
   /** Open tasks per tier. */
   byTier: Record<string, number>;
 }
@@ -101,6 +120,21 @@ export interface BoardModel {
    * can come from anywhere.
    */
   externalRoot?: string;
+  /**
+   * Finished work, grouped by when it finished, newest first.
+   *
+   * Built from every change, not from the archived column: that column is
+   * capped at `MAX_ARCHIVED_CARDS` to keep the board narrow, and the Finished
+   * view is the only place archived work can be read, so capping it there
+   * would hide work with nowhere left to see it.
+   */
+  finished: FinishedGroup[];
+  /**
+   * How many changes are finished in all, which may exceed what `finished`
+   * holds: that list is capped at `MAX_FINISHED_SENT`. The view prints the
+   * difference rather than showing a short list as though it were everything.
+   */
+  finishedTotal: number;
   /**
    * Which words the board uses. A name, not the table: the webview resolves it,
    * so an unknown value falls back there too rather than arriving half-built.
@@ -154,7 +188,7 @@ function startedTaskKeys(project: Project): string[] {
   return [...keys].slice(0, MAX_TASKS_SENT);
 }
 
-const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
+const emptySummary = (): Summary => ({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
 
 function emptyModel(state: BoardModel['state'], projectName: string, error?: Error): BoardModel {
   return {
@@ -166,6 +200,8 @@ function emptyModel(state: BoardModel['state'], projectName: string, error?: Err
     summary: emptySummary(),
     policySource: 'builtin',
     warnings: [],
+    finished: [],
+    finishedTotal: 0,
     vocabulary: 'openspec',
     startedKeys: [],
     updatedAt: new Date().toISOString(),
@@ -243,6 +279,16 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
 
   const summary = emptySummary();
   for (const card of cards) {
+    if (card.status === 'archived' || card.status === 'done') {
+      summary.finishedChanges++;
+      if (card.status === 'archived') summary.archivedChanges++;
+      summary.finishedTasks += card.total;
+    }
+    // Archived changes stay out of every in-flight number, as before, and a
+    // `done` change keeps counting in all of them. Both are deliberate: task
+    // 2.2 asks that "in progress" and "in review" keep meaning what they mean
+    // today, and dropping a `done` change from `doneTasks`/`totalTasks` would
+    // make the Done percentage fall at the moment a change completes.
     if (card.status === 'archived') continue;
     summary.activeChanges++;
     if (card.status === 'in_progress') summary.inProgress++;
@@ -260,6 +306,8 @@ export function toBoardModel(project: Project | undefined, error?: Error, opts: 
     state: 'ok',
     project: baseName(project.root),
     vocabulary: vocabulary(opts.vocabulary).id,
+    finished: toFinished(cards),
+    finishedTotal: countAllFinished(cards),
     startedKeys: startedTaskKeys(project),
     columns,
     tiers: Object.keys(project.policy.tiers),

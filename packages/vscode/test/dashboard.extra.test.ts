@@ -41,7 +41,7 @@ describe('summary edge cases', () => {
     let m = toBoardModel(await loadProject(d));
     expect(col(m, 'review').cards.map((c) => c.id)).toEqual(['ship-it']);
     expect(col(m, 'done').cards.map((c) => c.id)).toEqual(['trivial']);
-    expect(m.summary).toEqual({ activeChanges: 2, inProgress: 0, inReview: 1, openTasks: 0, doneTasks: 3, totalTasks: 3, byTier: {} });
+    expect(m.summary).toEqual({ activeChanges: 2, inProgress: 0, inReview: 1, openTasks: 0, doneTasks: 3, totalTasks: 3, finishedChanges: 1, archivedChanges: 0, finishedTasks: 1, byTier: {} });
 
     // Passing review moves it to done: no longer in review, still active.
     await appendDecision(d, { by: 't', kind: 'review', changeId: 'ship-it', outcome: 'pass' });
@@ -55,7 +55,7 @@ describe('summary edge cases', () => {
     await put(d, 'openspec/changes/empty-tasks/proposal.md', '# e\n');
     await put(d, 'openspec/changes/empty-tasks/tasks.md', '## 1. Nothing yet\n');
     const m = toBoardModel(await loadProject(d));
-    expect(m.summary).toEqual({ activeChanges: 2, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
+    expect(m.summary).toEqual({ activeChanges: 2, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
     expect(m.next).toBeUndefined();
   });
 
@@ -67,7 +67,7 @@ describe('summary edge cases', () => {
     await put(d, 'openspec/changes/archive/2026-01-01-old/tasks.md', '- [ ] 1.1 Add auth middleware\n- [x] 1.2 Done thing\n');
     const m = toBoardModel(await loadProject(d));
     expect(col(m, 'archived').cards).toHaveLength(1);
-    expect(m.summary).toEqual({ activeChanges: 1, inProgress: 0, inReview: 0, openTasks: 1, doneTasks: 0, totalTasks: 1, byTier: { light: 1 } });
+    expect(m.summary).toEqual({ activeChanges: 1, inProgress: 0, inReview: 0, openTasks: 1, doneTasks: 0, totalTasks: 1, finishedChanges: 1, archivedChanges: 1, finishedTasks: 2, byTier: { light: 1 } });
   });
 
   it('in-progress count follows the column', async () => {
@@ -136,7 +136,7 @@ describe('summary edge cases', () => {
   it('error model: empty summary, ok state, message kept; with a project the real summary stays', async () => {
     const e = toBoardModel(undefined, new Error('boom'));
     expect(e).toMatchObject({ state: 'ok', project: '', error: 'boom', tiers: [], tierInfo: [] });
-    expect(e.summary).toEqual({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
+    expect(e.summary).toEqual({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
     const p = await loadProject(FIXTURE);
     const withErr = toBoardModel(p, new Error('x'));
     expect(withErr.summary).toEqual(toBoardModel(p).summary);
@@ -241,7 +241,7 @@ describe('noOpenSpecModel', () => {
     expect(m).not.toHaveProperty('next');
     expect(m.policySource).toBe('builtin');
     expect(m.warnings).toEqual([]);
-    expect(m.summary).toEqual({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, byTier: {} });
+    expect(m.summary).toEqual({ activeChanges: 0, inProgress: 0, inReview: 0, openTasks: 0, doneTasks: 0, totalTasks: 0, finishedChanges: 0, archivedChanges: 0, finishedTasks: 0, byTier: {} });
   });
 
   it('defaults the project name to empty and keeps odd names as plain strings', () => {

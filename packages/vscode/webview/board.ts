@@ -2,6 +2,7 @@
 // Dashboard webview. Builds the page with DOM APIs and textContent only:
 // repo text never goes through innerHTML. Every message is validated by the host.
 import type { BoardModel, CardModel, TaskModel } from '../src/model.js';
+import { countFinished, toFinished, type FinishedCard } from '../src/finished.js';
 import { resolveFocus, toColumns, toStories, type StoryModel } from '../src/stories.js';
 import { levelLabel, plural, statusLabel, vocabulary, type Level } from '../src/vocabulary.js';
 import type { DashboardAction } from '../src/messages.js';
@@ -9,7 +10,7 @@ import type { DashboardAction } from '../src/messages.js';
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void; getState(): unknown; setState(s: unknown): void };
 const vscode = acquireVsCodeApi();
 
-type View = 'board' | 'tasks';
+type View = 'board' | 'tasks' | 'finished';
 /** The story a user has opened on its own: its change folder and section name. */
 interface Focus { dir: string; story: string }
 interface State {
@@ -26,7 +27,7 @@ interface State {
 const saved = (vscode.getState() as Partial<State> | undefined) ?? {};
 const state: State = {
   expanded: Array.isArray(saved.expanded) ? saved.expanded.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= 300).slice(0, 500) : [],
-  view: saved.view === 'tasks' ? 'tasks' : 'board',
+  view: saved.view === 'tasks' || saved.view === 'finished' ? saved.view : 'board',
   query: typeof saved.query === 'string' ? saved.query : '',
   tier: typeof saved.tier === 'string' ? saved.tier : '',
   finished: saved.finished === true,
@@ -58,7 +59,18 @@ const action = (id: DashboardAction) => post({ type: 'action', id });
 
 /** Ask the host for the tasks this view needs: all of them for the Tasks view, expanded cards for the Board. */
 function requestTasks(): void {
-  post(state.view === 'tasks' ? { type: 'expand', dirs: [], all: true, finished: state.finished } : { type: 'expand', dirs: [...expanded].slice(0, 500) });
+  if (state.view === 'tasks') {
+    post({ type: 'expand', dirs: [], all: true, finished: state.finished });
+    return;
+  }
+  // The Finished view lists changes, not their tasks, so it asks for no task
+  // bodies at all. It still needs archived changes in the model, and those
+  // arrive with every model; only their tasks are withheld until asked for.
+  if (state.view === 'finished') {
+    post({ type: 'expand', dirs: [] });
+    return;
+  }
+  post({ type: 'expand', dirs: [...expanded].slice(0, 500) });
 }
 
 // ---------- small DOM helpers ----------
@@ -200,6 +212,11 @@ function renderStats(m: BoardModel): HTMLElement {
     stat(`Open ${tasksPlural}`, String(s.openTasks), areas.size ? `${areas.size} ${(areas.size === 1 ? v.levels.area : plural(v.levels.area)).toLowerCase()} touched` : `${m.tiers.filter((t) => s.byTier[t]).length} tier(s) in use`),
     stat(statusLabel(v, 'done'), `${pct(s.doneTasks, s.totalTasks)}%`, `${s.doneTasks} of ${s.totalTasks} ${tasksPlural}`, progress(s.doneTasks, s.totalTasks)),
     stat(statusLabel(v, 'review'), String(s.inReview), s.inReview ? 'waiting for a passing review' : 'nothing waiting'),
+    stat(
+      `Finished ${epics}`,
+      String(s.finishedChanges),
+      s.archivedChanges ? `${s.archivedChanges} archived` : s.finishedChanges ? 'none archived yet' : 'nothing finished yet',
+    ),
   );
   return row;
 }
@@ -273,7 +290,7 @@ function renderToolbar(m: BoardModel): HTMLElement {
   const bar = el('nav', 'toolbar');
   const tabs = el('div', 'tabs');
   tabs.setAttribute('role', 'tablist');
-  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks']] as const) {
+  for (const [view, label] of [['board', 'Board'], ['tasks', 'Tasks'], ['finished', 'Finished']] as const) {
     const t = button(label, `tab${state.view === view ? ' active' : ''}`, () => {
       if (state.view === view) return;
       state.view = view;
@@ -316,7 +333,8 @@ function renderToolbar(m: BoardModel): HTMLElement {
   const search = el('input', 'search');
   search.id = 'search';
   search.type = 'search';
-  search.placeholder = state.view === 'tasks' ? 'Search tasks, refs, changes…' : 'Search changes and tasks…';
+  search.placeholder =
+    state.view === 'tasks' ? 'Search tasks, refs, changes…' : state.view === 'finished' ? 'Search finished work…' : 'Search changes and tasks…';
   search.setAttribute('aria-label', 'Search');
   search.value = state.query;
   search.addEventListener('input', () => {
@@ -342,19 +360,24 @@ function renderToolbar(m: BoardModel): HTMLElement {
     render();
   });
 
-  const finished = el('label', 'toggle');
-  const box = el('input');
-  box.type = 'checkbox';
-  box.checked = state.finished;
-  box.addEventListener('change', () => {
-    state.finished = box.checked;
-    save();
-    if (state.view === 'tasks') requestTasks(); // archived tasks are only sent when asked for
-    renderView();
-  });
-  finished.append(box, el('span', undefined, 'Show finished'));
-
-  bar.append(tabs, search, tier, finished);
+  bar.append(tabs, search, tier);
+  // Only the Tasks view lists individual done tasks, so only it has anything to
+  // toggle. The Board no longer draws finished columns at all and the Finished
+  // view shows nothing else, so on those two the box would change nothing.
+  if (state.view === 'tasks') {
+    const finished = el('label', 'toggle');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = state.finished;
+    box.addEventListener('change', () => {
+      state.finished = box.checked;
+      save();
+      requestTasks(); // archived tasks are only sent when asked for
+      renderView();
+    });
+    finished.append(box, el('span', undefined, `Show finished ${plural(vocab(m).levels.task).toLowerCase()}`));
+    bar.append(finished);
+  }
   if (state.query || state.tier) {
     bar.append(
       button('Clear filters', 'btn link', () => {
@@ -548,8 +571,15 @@ function renderCard(card: CardModel, m: BoardModel): HTMLElement {
   return box;
 }
 
+/**
+ * Statuses the board no longer draws: the Finished view holds them, and a
+ * horizontal board that ends in two columns of completed work buries the one
+ * column a user came to read.
+ */
+const FINISHED_STATUSES = new Set(['done', 'archived']);
+
 function renderBoard(m: BoardModel): HTMLElement {
-  const columns = m.columns.filter((c) => c.status !== 'archived' || state.finished);
+  const columns = m.columns.filter((c) => !FINISHED_STATUSES.has(c.status));
   const query = q();
   const filtering = !!(query || state.tier);
   const board = el('div', 'board');
@@ -580,11 +610,111 @@ function emptyText(status: string): string {
       return 'Nothing in progress';
     case 'review':
       return 'Nothing waiting for review';
-    case 'done':
-      return 'Nothing finished yet';
     default:
-      return 'Nothing archived';
+      // Done and archived are not drawn here any more; the Finished view holds
+      // them, so this is only ever reached for a status the board does show.
+      return 'Nothing here';
   }
+}
+
+// ---------- Finished view ----------
+
+/** Shown in place of a date for work nothing recorded a date for. */
+const NO_DATE = 'No date recorded';
+
+function renderFinishedCard(f: FinishedCard, m: BoardModel): HTMLElement {
+  const v = vocab(m);
+  const row = el('article', `fin-card fin-${f.kind}`);
+  const head = el('div', 'fin-head');
+  // A link only where the host can resolve one. resolveOpenTarget looks the
+  // file up in the change's own files, so a change archived without a
+  // proposal.md has nothing to open, and a link that silently did nothing would
+  // be worse than plain text.
+  const proposal = f.files.some((l) => l.kind === 'proposal');
+  head.append(
+    proposal
+      ? button(f.id, 'link fin-id', () => post({ type: 'open', dir: f.dir, file: 'proposal' }), 'Open the proposal')
+      : el('span', 'fin-id', f.id),
+  );
+  // Not statusLabel: Azure DevOps calls both of these "Closed" and Jira calls
+  // both "Done", which is right for a status column but useless here, where the
+  // whole point is that one of them has left changes/ and carries a date.
+  head.append(el('span', `badge badge-${f.kind}`, f.kind === 'archived' ? 'Archived' : statusLabel(v, 'done')));
+  row.append(head);
+
+  const meta = el('div', 'fin-meta');
+  meta.append(el('span', undefined, `${f.done} of ${f.total} ${plural(v.levels.task).toLowerCase()}`));
+  for (const tag of f.tags.slice(0, 6)) meta.append(el('span', 'tag', tag));
+  row.append(meta);
+  return row;
+}
+
+function renderFinished(m: BoardModel): HTMLElement {
+  const wrap = el('div', 'finished-view');
+  const v = vocab(m);
+  const epics = plural(v.levels.epic).toLowerCase();
+  const query = q();
+  // m.finished, not the columns: the archived column is capped to keep the
+  // board narrow, and this view is the only place archived work can be read.
+  const groups = m.finished
+    .map((g) => ({
+      ...g,
+      cards: g.cards.filter((f) => !query || f.id.toLowerCase().includes(query) || f.tags.some((t) => t.toLowerCase().includes(query))),
+    }))
+    .filter((g) => g.cards.length > 0);
+
+  const head = el('header', 'fin-top');
+  const total = countFinished(groups);
+  head.append(el('h2', undefined, `Finished ${epics}`));
+  head.append(el('span', 'count', String(total)));
+  wrap.append(head);
+
+
+  if (!total) {
+    wrap.append(
+      el(
+        'div',
+        'empty big',
+        query
+          ? 'No finished work matches this search.'
+          // No article before the chosen word: "A epic" reads wrong, and
+          // computing the article for every vocabulary is not worth it.
+          : `Nothing is finished yet. Finished work shows up here: ${epics} with every ${v.levels.task.toLowerCase()} ticked and any review passed.`,
+      ),
+    );
+    return wrap;
+  }
+
+  // The list is capped, so the view says what it is not showing. Stated whether
+  // or not a search is running: a filtered list that looked exhaustive would be
+  // the same lie in a smaller frame.
+  const notShown = m.finishedTotal - countFinished(m.finished);
+  if (notShown > 0) {
+    wrap.append(el('p', 'muted fin-note', `${notShown} older finished ${epics} are not shown. Open the archive folders to read them.`));
+  }
+
+  // One archived change can hide the fact that the rest were never archived,
+  // so the view says plainly where its dates come from.
+  if (groups.some((g) => g.date === undefined)) {
+    wrap.append(
+      el(
+        'p',
+        'muted fin-note',
+        'A date comes from the archive folder it was moved into. Work finished without being archived carries no date, because tasks.md records a tick and not when it happened.',
+      ),
+    );
+  }
+
+  for (const g of groups) {
+    const section = el('section', 'fin-group');
+    const h = el('h3', 'fin-date');
+    h.append(el('span', undefined, g.date ?? NO_DATE));
+    h.append(el('span', 'count', String(g.cards.length)));
+    section.append(h);
+    for (const f of g.cards) section.append(renderFinishedCard(f, m));
+    wrap.append(section);
+  }
+  return wrap;
 }
 
 // ---------- Tasks view ----------
@@ -635,7 +765,7 @@ function renderTasks(m: BoardModel): HTMLElement {
   }
   if (m.truncated) wrap.append(el('div', 'empty', 'This plan has too many tasks to list at once. Search or filter by tier, or open a change on the Board.'));
   else if (loading) wrap.append(el('div', 'empty', 'Loading tasks…'));
-  else if (!shown) wrap.append(el('div', 'empty big', query || state.tier ? 'No tasks match these filters.' : state.finished ? 'No tasks yet.' : 'No open tasks. Turn on "Show finished" to see done work.'));
+  else if (!shown) wrap.append(el('div', 'empty big', query || state.tier ? 'No tasks match these filters.' : state.finished ? 'No tasks yet.' : `No open tasks. Turn on "Show finished ${plural(vocab(m).levels.task).toLowerCase()}" to see done work.`));
   return wrap;
 }
 
@@ -807,7 +937,7 @@ function renderView(): void {
     state.focus = undefined;
     save();
   }
-  const main = state.view === 'tasks' ? renderTasks(current) : renderBoard(current);
+  const main = state.view === 'tasks' ? renderTasks(current) : state.view === 'finished' ? renderFinished(current) : renderBoard(current);
   const legend = renderLegend(current);
   view.replaceChildren(...(legend ? [main, legend] : [main]));
 }
