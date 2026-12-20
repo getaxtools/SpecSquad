@@ -16,7 +16,8 @@ maintained repo fails the build.
 
 Kept deliberately thin. Finished work is not re-told here as archive folders:
 git history already records it. Changes blocked on the owner (Open VSX needs a
-namespace and an `OVSX_PAT`) are tracked in the development plan, not here.
+claimed namespace, and a PAT for an extension's first version) are tracked in
+the development plan, not here.
 
 Fixture repos stay as they are: every delta kind, malformed `tasks.md` and CRLF
 are already covered by unit fixtures in `core/test/edge.test.ts`, so whole-repo
