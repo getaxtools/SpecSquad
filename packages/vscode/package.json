@@ -2,7 +2,7 @@
   "name": "specsquad-vscode",
   "displayName": "SpecSquad for OpenSpec",
   "description": "OpenSpec plan board that routes each task to an AI model and effort level from a policy file",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "getaxtools",
   "author": {
     "name": "AXTools"
@@ -190,7 +190,11 @@
         "specsquad.vocabulary": {
           "type": "string",
           "default": "openspec",
-          "enum": ["openspec", "ado", "jira"],
+          "enum": [
+            "openspec",
+            "ado",
+            "jira"
+          ],
           "enumDescriptions": [
             "OpenSpec's own words: change, section, task, capability.",
             "Azure DevOps: epic, story, task, area path.",

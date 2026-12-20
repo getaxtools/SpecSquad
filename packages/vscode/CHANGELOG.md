@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Nothing a user can see has changed. This release corrects comments in the source: one of them claimed that a section heading can never be empty, which is wrong twice over — tasks written before any heading carry an empty name, and a heading of bare hashes trims to nothing — and it was the stated reason the whole-change Focus was safe. It is safe, for a different reason, now written down. Two other comments described the per-change tabs removed in 0.3.0 and documented nothing.
+
 ## 0.3.0
 
 - A **Finished** view, for work the product never showed. Done and archived changes are listed newest first, grouped by the date in their archive folder, and the summary counts them where it used to leave them out entirely. A change that is finished but was never archived is listed too — a repo that records finished work in git rather than re-telling it as archive folders had no completed work on the board at all. Such a change carries no date, and the view says "No date recorded" rather than inventing one from a file's modification time or a commit, both of which answer a different question. Done and Archived come off the board now that the view holds them.
