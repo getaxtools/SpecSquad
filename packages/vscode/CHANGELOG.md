@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
 - A plan folder you pick belongs to the window you picked it in. **Open Plan Folder…** saved the folder to `specsquad.rootPath`, which is per machine, and that setting beat a workspace's own `openspec/` — so choosing a folder in one window moved **every** other window onto it, including windows open on a repo with a plan of its own, and because the folder was already approved they switched silently, with no dialog. The choice is now kept per window, and the order is: the folder this window was pointed at, then the workspace's own `openspec/`, then the setting. **SpecSquad: Use This Workspace’s Plan** hands a window back to its own plan. `specsquad.rootPath` keeps its job as the fallback for a window whose folders hold no `openspec/`, which is what it was added for.
 
 ## 0.3.1
 
-- Nothing a user can see has changed. This release corrects comments in the source: one of them claimed that a section heading can never be empty, which is wrong twice over — tasks written before any heading carry an empty name, and a heading of bare hashes trims to nothing — and it was the stated reason the whole-change Focus was safe. It is safe, for a different reason, now written down. Two other comments described the per-change tabs removed in 0.3.0 and documented nothing.
+- Never published: this version was released to the repository but no tag was cut, so its changes reach users in 0.3.2. Nothing a user can see had changed. This release corrects comments in the source: one of them claimed that a section heading can never be empty, which is wrong twice over — tasks written before any heading carry an empty name, and a heading of bare hashes trims to nothing — and it was the stated reason the whole-change Focus was safe. It is safe, for a different reason, now written down. Two other comments described the per-change tabs removed in 0.3.0 and documented nothing.
 
 ## 0.3.0
 

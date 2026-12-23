@@ -2,7 +2,7 @@
   "name": "specsquad-vscode",
   "displayName": "SpecSquad for OpenSpec",
   "description": "OpenSpec plan board that routes each task to an AI model and effort level from a policy file",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "getaxtools",
   "author": {
     "name": "AXTools"
