@@ -28,6 +28,11 @@ const h = vi.hoisted(() => {
     configUpdates: [] as { key: string; value: unknown; target: unknown }[],
     configListeners: [] as Array<(e: { affectsConfiguration(s: string): boolean }) => unknown>,
     globalStore: new Map<string, unknown>(),
+    workspaceStore: new Map<string, unknown>(),
+    /** What went to the output channel, for the paths that log instead of notifying. */
+    outputLines: [] as string[],
+    /** The registered views, so a test can see what they would actually render. */
+    trees: new Map<string, { getChildren(e?: unknown): unknown[] | Promise<unknown[]> }>(),
     globalUpdates: [] as { key: string; value: unknown }[],
     workspaceUpdates: [] as { key: string; value: unknown }[],
   };
@@ -114,9 +119,18 @@ vi.mock('vscode', async () => {
       },
     },
     window: {
-      createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
-      createStatusBarItem: () => Object.assign(state.status, { show() {}, dispose() {} }),
-      registerTreeDataProvider: disposable,
+      createOutputChannel: () => ({
+        appendLine(line: string) {
+          state.outputLines.push(line);
+        },
+        show() {},
+        dispose() {},
+      }),
+      createStatusBarItem: () => Object.assign(state.status, { show() {}, hide() {}, dispose() {} }),
+      registerTreeDataProvider: (id: string, provider: unknown) => {
+        state.trees.set(id, provider as { getChildren(e?: unknown): unknown[] | Promise<unknown[]> });
+        return disposable();
+      },
       showInformationMessage: (message: string, ...rest: unknown[]) => {
         // Record modal dialogs separately: the confirmation must be modal, and a
         // modal's `detail` is plain text where a notification would render links.
@@ -145,11 +159,14 @@ const ctx = () =>
   ({
     subscriptions: [] as { dispose(): unknown }[],
     extensionUri: { fsPath: root },
-    // Approvals must land in globalState; workspaceState records any write so a
-    // test can prove nothing approval-shaped went to the per-workspace store.
+    // Approvals must land in globalState; workspaceState both stores (so a pin
+    // survives a reload, as the real one does) and logs every write, so a test
+    // can prove nothing approval-shaped went to the per-workspace store.
     workspaceState: {
-      get: (k: string) => undefined,
+      get: (k: string) => state.workspaceStore.get(k),
       update: async (k: string, v: unknown) => {
+        if (v === undefined) state.workspaceStore.delete(k);
+        else state.workspaceStore.set(k, v);
         state.workspaceUpdates.push({ key: k, value: v });
       },
     },
@@ -176,7 +193,10 @@ beforeEach(async () => {
   state.configListeners = [];
   state.globalStore.clear();
   state.globalUpdates = [];
+  state.workspaceStore.clear();
   state.workspaceUpdates = [];
+  state.outputLines = [];
+  state.trees.clear();
   state.info.mockReset().mockResolvedValue(undefined);
   state.error.mockReset().mockResolvedValue(undefined);
   state.shown.mockReset();
@@ -335,6 +355,8 @@ describe('a plan folder outside the workspace', () => {
   afterEach(() => rm(outside, { recursive: true, force: true }));
 
   const approved = () => state.globalStore.get('specsquad.approvedRoots') as string[] | undefined;
+  /** How an approval is keyed: case-folded on Windows, where one folder has several spellings. */
+  const pathKeyOf = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
   const watched = () => state.watchers.map((w) => (w.pattern.base as { fsPath?: string } | undefined)?.fsPath).filter(Boolean);
 
   it('does not ask at activation, and does not load the folder until it is approved', async () => {
@@ -384,7 +406,9 @@ describe('a plan folder outside the workspace', () => {
     // globalState, so approving a folder once covers it from any workspace;
     // workspaceState would re-ask per repo and is also the wrong trust store.
     expect(approved()).toHaveLength(1);
-    expect(state.workspaceUpdates).toEqual([]);
+    // The only per-workspace write is the pin, which is this window's choice of
+    // folder, not a trust decision.
+    expect(state.workspaceUpdates).toEqual([{ key: 'specsquad.pinnedRoot', value: outside }]);
   });
 
   it('the status bar says the plan folder is outside the workspace', async () => {
@@ -406,7 +430,8 @@ describe('a plan folder outside the workspace', () => {
     await state.commands.get('specsquad.openPlanFolder')!();
     expect(state.dialogs).toHaveLength(1);
 
-    // Same globalState, fresh activation: the approval is remembered.
+    // Same stored state, fresh activation: the pin and the approval are both
+    // remembered, so the folder loads again without a second modal.
     state.dialogs = [];
     state.watchers = [];
     state.commands.clear();
@@ -460,15 +485,50 @@ describe('a plan folder outside the workspace', () => {
     expect((state.dialogs[0]!.options as { detail: string }).detail).toContain(real);
   });
 
-  it('the setting wins over a workspace that has its own openspec/', async () => {
+  it('a workspace with its own openspec/ wins over the machine setting', async () => {
+    // The reported bug: rootPath is per machine, so a folder picked in one
+    // window used to take over every other window, including ones showing a
+    // repo that has its own plan. The workspace's own plan comes first now.
     await mkdir(path.join(root, 'openspec', 'changes'), { recursive: true });
-    const c = ctx();
-    await state.globalStore.set('specsquad.approvedRoots', [process.platform === 'win32' ? (await realpath(outside)).toLowerCase() : await realpath(outside)]);
+    await state.globalStore.set('specsquad.approvedRoots', [pathKeyOf(await realpath(outside))]);
     state.rootPath = { globalValue: outside };
-    await activate(c);
-    // Chosen explicitly, so it wins; the board shows the full path for this case.
+    await activate(ctx());
+    expect(watched()).toContain(root);
+    expect(watched()).not.toContain(await realpath(outside));
+  });
+
+  it('the setting still loads a window whose own folders hold no openspec/', async () => {
+    // Its remaining job: a window with nothing of its own falls back to it.
+    await state.globalStore.set('specsquad.approvedRoots', [pathKeyOf(await realpath(outside))]);
+    state.rootPath = { globalValue: outside };
+    await activate(ctx());
     expect(watched()).toContain(await realpath(outside));
-    expect(watched()).not.toContain(root);
+  });
+
+  it('this window\u2019s pin wins over its own openspec/, and leaves other windows alone', async () => {
+    await mkdir(path.join(root, 'openspec', 'changes'), { recursive: true });
+    await activate(ctx());
+    state.pick = [outside];
+    state.info.mockResolvedValueOnce('Use This Folder');
+    await state.commands.get('specsquad.openPlanFolder')!();
+    expect(watched()).toContain(outside);
+    // Nothing went to the shared setting, so no other window is moved.
+    expect(state.configUpdates).toEqual([]);
+  });
+
+  it('Use This Workspace\u2019s Plan drops the pin and goes back to the workspace plan', async () => {
+    await mkdir(path.join(root, 'openspec', 'changes'), { recursive: true });
+    await activate(ctx());
+    state.pick = [outside];
+    state.info.mockResolvedValueOnce('Use This Folder');
+    await state.commands.get('specsquad.openPlanFolder')!();
+    expect(watched()).toContain(outside);
+
+    state.watchers = [];
+    await state.commands.get('specsquad.useWorkspacePlan')!();
+    expect(state.workspaceStore.get('specsquad.pinnedRoot')).toBeUndefined();
+    expect(watched()).toContain(root);
+    expect(watched()).not.toContain(outside);
   });
 
   it('ignores a rootPath that only a workspace set', async () => {
@@ -563,23 +623,93 @@ describe('a plan folder outside the workspace', () => {
     expect(live.every((w) => w.dispose.mock.calls.length === 0)).toBe(true);
   });
 
-  it('saves the picked folder to global settings so it survives a reload', async () => {
+  it('pins the picked folder to this window so it survives a reload, not to every window', async () => {
     await activate(ctx());
     state.pick = [outside];
     state.info.mockResolvedValueOnce('Use This Folder');
     await state.commands.get('specsquad.openPlanFolder')!();
-    expect(state.configUpdates).toEqual([{ key: 'rootPath', value: outside, target: 1 }]);
+    expect(state.workspaceStore.get('specsquad.pinnedRoot')).toBe(outside);
+    // Never the shared setting: that is what moved the other windows.
+    expect(state.configUpdates).toEqual([]);
   });
 
-  it('does not save the setting when the confirmation is cancelled', async () => {
+  it('does not pin the folder when the confirmation is cancelled', async () => {
     await activate(ctx());
     state.pick = [outside];
     state.info.mockResolvedValueOnce(undefined); // dismissed the modal
     await state.commands.get('specsquad.openPlanFolder')!();
-    // Saving first would leave the setting naming a folder the user declined,
-    // and a non-blank setting beats the workspace scan — so SpecSquad would
-    // quietly stop finding the plan in the open repo until it was cleared.
+    // Pinning first would leave this window pointed at a folder the user
+    // declined, and a pin beats the workspace scan — so SpecSquad would quietly
+    // stop finding the plan in the open repo until the pin was cleared.
+    expect(state.workspaceStore.get('specsquad.pinnedRoot')).toBeUndefined();
     expect(state.configUpdates).toEqual([]);
+  });
+
+  it('logs a bad pin to the output channel at activation, with no modal and no notification', async () => {
+    // A stale pin must not raise a dialog in a window opened for something else.
+    await mkdir(path.join(root, 'openspec', 'changes'), { recursive: true });
+    state.workspaceStore.set('specsquad.pinnedRoot', '\\\\server\\share\\plans');
+    await activate(ctx());
+    expect(state.dialogs).toEqual([]);
+    expect(state.info).not.toHaveBeenCalled();
+    // And it does not silently fall through to the workspace's own plan: the
+    // pin is this window's stated choice, so it is reported, not replaced.
+    expect(watched()).not.toContain(root);
+    expect(state.outputLines.join('\n')).toContain('Use This Workspace');
+  });
+
+  it('Use This Workspace\u2019s Plan clears the views rather than leaving the old plan on screen', async () => {
+    // `publish()` returns early with no session, so the teardown must clear the
+    // providers itself; otherwise the views keep listing the unpinned folder's
+    // changes after the user asked to stop showing them.
+    await activate(ctx());
+    state.pick = [outside];
+    state.info.mockResolvedValueOnce('Use This Folder');
+    await state.commands.get('specsquad.openPlanFolder')!();
+
+    const next = state.trees.get('specsquad.next') as { update: unknown };
+    const recent = state.trees.get('specsquad.recent') as { update: unknown };
+    const nextCleared = vi.spyOn(next as never, 'update');
+    const recentCleared = vi.spyOn(recent as never, 'update');
+    await state.commands.get('specsquad.useWorkspacePlan')!();
+    // `root` holds no openspec/, so there is nothing to load: both views are
+    // told to show nothing at all.
+    expect(nextCleared).toHaveBeenCalledWith(undefined);
+    expect(recentCleared).toHaveBeenCalledWith(undefined);
+    expect(await (next as { getChildren(): unknown[] }).getChildren()).toHaveLength(0);
+    expect(await (recent as { getChildren(): unknown[] }).getChildren()).toHaveLength(0);
+  });
+
+  it('Use This Workspace\u2019s Plan says so when there is no pin', async () => {
+    await mkdir(path.join(root, 'openspec', 'changes'), { recursive: true });
+    await activate(ctx());
+    state.info.mockClear();
+    await state.commands.get('specsquad.useWorkspacePlan')!();
+    expect(state.info).toHaveBeenCalledTimes(1);
+    expect(String(state.info.mock.calls[0]![0])).toMatch(/already uses/i);
+    expect(state.workspaceUpdates).toEqual([]);
+  });
+
+  it('a change to the machine setting does not move a pinned window', async () => {
+    // The whole point of the pin: another window writing the shared setting
+    // must not drag this one off the folder it was pointed at.
+    await activate(ctx());
+    state.pick = [outside];
+    state.info.mockResolvedValueOnce('Use This Folder');
+    await state.commands.get('specsquad.openPlanFolder')!();
+    expect(watched()).toContain(outside);
+
+    state.watchers = [];
+    const other = await mkdtempReal('specsquad-other-');
+    try {
+      await mkdir(path.join(other, 'openspec', 'changes'), { recursive: true });
+      await state.globalStore.set('specsquad.approvedRoots', [pathKeyOf(await realpath(other))]);
+      state.rootPath = { globalValue: other };
+      for (const l of state.configListeners) await l({ affectsConfiguration: (k: string) => k === 'specsquad.rootPath' });
+      expect(watched()).not.toContain(await realpath(other));
+    } finally {
+      await rm(other, { recursive: true, force: true });
+    }
   });
 
   it('does not save the setting when the folder is refused', async () => {

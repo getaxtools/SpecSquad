@@ -37,6 +37,8 @@ Open the Command Palette (`Ctrl+Shift+P`) and type **SpecSquad**:
 | **Preview Rule Changes** | Lists the open tasks your unsaved rule edits would move |
 | **Set Up Agents** | Opens `.claude/agents/specsquad-<tier>.md` for every tier as unsaved editors |
 | **Usage and Cost** | Shows the `specsquad report` command for tokens and cost per tier and per task |
+| **Open Plan Folder…** | Points this window at a plan folder elsewhere on disk |
+| **Use This Workspace’s Plan** | Drops that choice, so this window reads its own `openspec/` again |
 | **Refresh** | Reloads the plan |
 | **Get Started** | Opens the walkthrough |
 
@@ -51,7 +53,7 @@ Close each run with `specsquad complete <runId> pass|fail` when it finishes. A `
 | Setting | Default | |
 |---|---|---|
 | `specsquad.userName` | `unknown` | Name stored when you change a task's tier |
-| `specsquad.rootPath` | empty | Folder holding the `openspec/` plan, when it is not in this workspace |
+| `specsquad.rootPath` | empty | Fallback plan folder, for a window whose own folders hold no `openspec/` |
 | `specsquad.vocabulary` | `openspec` | What the board calls each level: `openspec`, `ado` or `jira` |
 
 ## Words you already use
@@ -81,8 +83,14 @@ which repo you are looking at.
 A folder outside the workspace is confirmed once before SpecSquad reads or
 writes it: the dialog names the folder, says `.specsquad/` will be created
 inside it, and says its `routing.yaml` decides each task's model and effort.
-The choice is remembered for you, not for the workspace, so it applies wherever
-you open the editor.
+
+The folder you pick belongs to that window alone, so opening a second project
+in another window still shows that project's own plan. To hand a window back to
+its own `openspec/`, run **SpecSquad: Use This Workspace’s Plan**.
+
+`specsquad.rootPath` is the fallback for a window with no plan of its own: a
+workspace that has its own `openspec/` uses that instead. It is per machine, so
+it is not synced between your computers and a repo cannot set it.
 
 So that a chosen folder is there without you clicking anything, SpecSquad now
 starts in every window rather than only in one that contains `openspec/`. It

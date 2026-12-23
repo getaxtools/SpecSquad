@@ -105,6 +105,11 @@
         "icon": "$(folder-opened)"
       },
       {
+        "command": "specsquad.useWorkspacePlan",
+        "title": "Use This Workspace’s Plan",
+        "category": "SpecSquad"
+      },
+      {
         "command": "specsquad.openTask",
         "title": "Open Task",
         "category": "SpecSquad"
@@ -206,7 +211,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "Folder holding the `openspec/` plan to show, when it is not in this workspace. Set it with **SpecSquad: Open Plan Folder…**. Empty: SpecSquad looks for `openspec/` in the open folders. A folder outside the workspace is confirmed once before it is read or written. Not shared between machines, and a workspace cannot set it."
+          "markdownDescription": "Fallback plan folder for a window whose own folders hold no `openspec/`. A workspace with its own `openspec/` plan uses that instead, and **SpecSquad: Open Plan Folder…** pins a folder to one window only, so neither moves the other windows. Empty: SpecSquad looks for `openspec/` in the open folders. A folder outside the workspace is confirmed once before it is read or written. Not shared between machines, and a workspace cannot set it."
         }
       }
     },

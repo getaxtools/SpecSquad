@@ -9,7 +9,7 @@ import path from 'node:path';
 import { assertSafeRoot, isPathInside, UnsafePathError } from '@specsquad/core';
 
 /** Where a candidate root came from, which decides whether it needs confirming. */
-export type RootSource = 'setting' | 'workspace';
+export type RootSource = 'pinned' | 'setting' | 'workspace';
 
 export interface RootChoice {
   root: string;
@@ -17,29 +17,43 @@ export interface RootChoice {
 }
 
 /**
- * `specsquad.rootPath` wins over the workspace scan: a user who set it has said
- * where the plan is, and a workspace that happens to hold an `openspec/` folder
- * should not quietly win over that. Blank (the default, and what clearing the
- * setting leaves) falls back, so the setting never has to be deleted to go back
- * to the old behaviour.
+ * Which folder this window shows, most specific first: the folder pinned in
+ * this window, then the workspace's own `openspec/`, then the machine setting.
+ *
+ * `pinned` is this window's own answer, kept in `workspaceState`, so picking a
+ * folder here cannot move another window off the plan it was already showing.
+ *
+ * The workspace scan beats `specsquad.rootPath` because that setting is per
+ * machine, shared by every window: a repo opened with its own `openspec/`
+ * should show that plan rather than whichever folder was last picked somewhere
+ * else. The setting stays as the fallback for a window with no plan of its own,
+ * which is the case it was added for. Blank (the default, and what clearing it
+ * leaves) simply has nothing to offer.
  *
  * Returns the reason as a string rather than throwing: a bad setting is a thing
  * to show the user, not a crash on activation. Shape only — `assertRealRoot`
  * touches the disk and is the host's job, after any confirmation.
  */
-export function chooseRoot(opts: { setting: string | undefined; openSpecFolder: string | undefined }): RootChoice | { error: string } | undefined {
+export function chooseRoot(opts: { pinned?: string | undefined; setting: string | undefined; openSpecFolder: string | undefined }): RootChoice | { error: string } | undefined {
+  // A pin this window cannot use is reported, never silently replaced by
+  // another folder: clearing it should be a decision the user makes knowingly.
+  const pinned = (opts.pinned ?? '').trim();
+  if (pinned) return checkRoot(pinned, 'pinned');
+  if (opts.openSpecFolder !== undefined) return { root: opts.openSpecFolder, source: 'workspace' };
   const setting = (opts.setting ?? '').trim();
-  if (setting) {
-    try {
-      return { root: assertSafeRoot(setting), source: 'setting' };
-    } catch (e) {
-      // Only our own refusal becomes a message; anything else is a real fault.
-      if (e instanceof UnsafePathError) return { error: e.message };
-      throw e;
-    }
+  if (setting) return checkRoot(setting, 'setting');
+  return undefined;
+}
+
+/** The shape check both stored paths share. */
+function checkRoot(raw: string, source: RootSource): RootChoice | { error: string } {
+  try {
+    return { root: assertSafeRoot(raw), source };
+  } catch (e) {
+    // Only our own refusal becomes a message; anything else is a real fault.
+    if (e instanceof UnsafePathError) return { error: e.message };
+    throw e;
   }
-  if (opts.openSpecFolder === undefined) return undefined;
-  return { root: opts.openSpecFolder, source: 'workspace' };
 }
 
 /**

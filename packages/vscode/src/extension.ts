@@ -254,16 +254,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   /** True when a session is now loaded on the requested folder. */
   const openNow = async (chosen?: string, ask = chosen !== undefined): Promise<boolean> => {
+    // The scan is skipped when a pin decides it anyway, so activation in a
+    // window that has one does not stat every workspace folder for nothing.
+    const pinned = chosen ?? pinnedRoot(context);
     const choice = chooseRoot({
-      setting: chosen ?? settingRoot(),
-      openSpecFolder: chosen ? undefined : (await findOpenSpecFolder())?.uri.fsPath,
+      pinned,
+      setting: settingRoot(),
+      openSpecFolder: pinned ? undefined : (await findOpenSpecFolder())?.uri.fsPath,
     });
     if (!choice) return false;
     if ('error' in choice) {
       // Silent at startup: a stale setting in a window the user opened for
       // something else should not raise an error notification there.
       if (ask) await reportError('cannot use that plan folder', new Error(choice.error));
-      else output.appendLine(`plan folder not used: ${choice.error}`);
+      else output.appendLine(`plan folder not used: ${choice.error}${pinned ? '. Run "SpecSquad: Use This Workspace\u2019s Plan" to clear it.' : ''}`);
       return false;
     }
     const ok = await approve(choice, ask);
@@ -394,13 +398,38 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const chosen = picked?.[0]?.fsPath;
       if (!chosen) return;
       // Saved only once the folder actually loaded, so cancelling the
-      // confirmation leaves the setting alone. Saving first would point it at a
-      // folder the user had just declined, and because a non-blank setting beats
-      // the workspace scan, that would quietly stop SpecSquad finding the plan
-      // in the open repo until the setting was found and cleared by hand.
-      if (await open(chosen)) {
-        await vscode.workspace.getConfiguration('specsquad').update('rootPath', chosen, vscode.ConfigurationTarget.Global);
+      // confirmation leaves the pin alone. Saving first would point it at a
+      // folder the user had just declined, and because a pin beats the
+      // workspace scan, that would quietly stop SpecSquad finding the plan in
+      // the open repo until the pin was found and cleared by hand.
+      //
+      // `workspaceState`, not the `specsquad.rootPath` setting: that setting is
+      // per machine, so writing it here moved every other window onto this
+      // folder, including windows showing a repo with its own openspec/. The
+      // pin belongs to the window whose user picked it.
+      if (await open(chosen)) await context.workspaceState.update(PINNED_KEY, chosen);
+    }),
+    vscode.commands.registerCommand('specsquad.useWorkspacePlan', async () => {
+      // Drops this window's pin so it goes back to its own openspec/, or to the
+      // setting. Without this a window pinned by mistake had no way back except
+      // editing stored state, since a pin beats the workspace scan.
+      if (!pinnedRoot(context)) {
+        return vscode.window.showInformationMessage('SpecSquad: this window already uses the plan in its own folders.');
       }
+      await context.workspaceState.update(PINNED_KEY, undefined);
+      session?.dispose();
+      session = undefined;
+      await vscode.commands.executeCommand('setContext', 'specsquad.active', false);
+      if (!(await open(undefined, true))) {
+        status.hide();
+        // Cleared directly, not through `publish()`, which returns early with no
+        // session: otherwise the views would go on listing the unpinned folder's
+        // changes and task refs after the user had asked to stop showing them.
+        nextUp.update(undefined);
+        recent.update(undefined);
+        vscode.window.showInformationMessage('SpecSquad: no openspec/ plan in this window\u2019s folders.');
+      }
+      BoardPanel.current?.update();
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (e.affectsConfiguration('specsquad.vocabulary')) {
@@ -520,6 +549,15 @@ export function deactivate(): void {}
 const settingVocabulary = (): string | undefined => vscode.workspace.getConfiguration('specsquad').get<string>('vocabulary');
 
 const APPROVED_KEY = 'specsquad.approvedRoots';
+/**
+ * The plan folder this window was pointed at, in `workspaceState`.
+ *
+ * Per window, unlike `specsquad.rootPath`, which is per machine: picking a
+ * folder in one window must not move the others, which is what a global write
+ * did. A window with no pin falls back to its own `openspec/`, then to the
+ * setting.
+ */
+const PINNED_KEY = 'specsquad.pinnedRoot';
 /** Set once the vocabulary question has been put, answered or not. */
 const VOCAB_ASKED_KEY = 'specsquad.vocabularyAsked';
 const WALKTHROUGH_SHOWN_KEY = 'specsquad.walkthroughShown';
@@ -544,6 +582,12 @@ const approvedRoots = (context: vscode.ExtensionContext): string[] => {
 async function rememberApproval(context: vscode.ExtensionContext, key: string): Promise<void> {
   const next = [key, ...approvedRoots(context).filter((k) => k !== key)].slice(0, MAX_APPROVED);
   await context.globalState.update(APPROVED_KEY, next);
+}
+
+/** This window's own plan folder, if one was picked here. Trimming is `chooseRoot`'s. */
+function pinnedRoot(context: vscode.ExtensionContext): string | undefined {
+  const v = context.workspaceState.get<unknown>(PINNED_KEY);
+  return typeof v === 'string' && v.trim() ? v : undefined;
 }
 
 /**

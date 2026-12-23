@@ -10,16 +10,31 @@ const win = process.platform === 'win32';
 const abs = (...p: string[]) => (win ? path.join('C:\\', ...p) : path.join('/', ...p));
 
 describe('chooseRoot', () => {
-  it('uses the setting when it is set, and reports where it came from', () => {
-    const r = chooseRoot({ setting: abs('plans'), openSpecFolder: abs('code') });
+  it('uses the setting when nothing else offers a folder, and reports where it came from', () => {
+    const r = chooseRoot({ setting: abs('plans'), openSpecFolder: undefined });
     expect(r).toEqual({ root: abs('plans'), source: 'setting' });
   });
 
-  it('prefers the setting over a workspace folder that has its own openspec/', () => {
-    // The user who set this said where the plan is; a repo that happens to carry
-    // an openspec/ folder must not quietly take over.
+  it('prefers a workspace folder with its own openspec/ over the machine setting', () => {
+    // The setting is per machine, shared by every window. A repo opened with its
+    // own plan shows that plan, rather than whichever folder was last picked in
+    // some other window.
     const r = chooseRoot({ setting: abs('plans'), openSpecFolder: abs('code') });
-    expect(r).toMatchObject({ root: abs('plans') });
+    expect(r).toEqual({ root: abs('code'), source: 'workspace' });
+  });
+
+  it('prefers this window\u2019s pin over both the workspace and the setting', () => {
+    const r = chooseRoot({ pinned: abs('pinned'), setting: abs('plans'), openSpecFolder: abs('code') });
+    expect(r).toEqual({ root: abs('pinned'), source: 'pinned' });
+  });
+
+  it.each([
+    ['empty', ''],
+    ['blank', '   '],
+    ['a tab', '\t'],
+  ])('ignores a pin that is %s', (_n, pinned) => {
+    const r = chooseRoot({ pinned, setting: '', openSpecFolder: abs('code') });
+    expect(r).toEqual({ root: abs('code'), source: 'workspace' });
   });
 
   it.each([
@@ -36,8 +51,9 @@ describe('chooseRoot', () => {
     expect(chooseRoot({ setting: undefined, openSpecFolder: undefined })).toBeUndefined();
   });
 
-  it('trims the setting, so a stray space does not make a different folder', () => {
+  it('trims both stored paths, so a stray space does not make a different folder', () => {
     expect(chooseRoot({ setting: `  ${abs('plans')}  `, openSpecFolder: undefined })).toEqual({ root: abs('plans'), source: 'setting' });
+    expect(chooseRoot({ pinned: `  ${abs('pinned')}  `, setting: '', openSpecFolder: abs('code') })).toEqual({ root: abs('pinned'), source: 'pinned' });
   });
 
   it.each([
@@ -47,15 +63,16 @@ describe('chooseRoot', () => {
     ['a relative path', 'plans'],
     ['a dot path', './plans'],
   ])('reports %s as an error rather than throwing', (_n, bad) => {
-    const r = chooseRoot({ setting: bad, openSpecFolder: abs('code') });
-    // An error, not a fallback: a setting the user can see should be explained,
-    // not silently replaced by a different folder.
-    expect(r).toHaveProperty('error');
-    expect(typeof (r as { error: string }).error).toBe('string');
+    // An error, not a fallback: a stored path the user can see should be
+    // explained, not silently replaced by a different folder.
+    for (const r of [chooseRoot({ setting: bad, openSpecFolder: undefined }), chooseRoot({ pinned: bad, setting: '', openSpecFolder: abs('code') })]) {
+      expect(r).toHaveProperty('error');
+      expect(typeof (r as { error: string }).error).toBe('string');
+    }
   });
 
-  it('a bad setting does not fall back to the workspace folder', () => {
-    const r = chooseRoot({ setting: '\\\\server\\share', openSpecFolder: abs('code') });
+  it('a bad pin does not fall back to the workspace folder', () => {
+    const r = chooseRoot({ pinned: '\\\\server\\share', setting: '', openSpecFolder: abs('code') });
     expect(r).not.toHaveProperty('root');
   });
 });
